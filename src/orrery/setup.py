@@ -90,7 +90,7 @@ def install_service(say: Callable[[str], None]) -> bool:
   <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
   <key>StandardOutPath</key><string>{log}</string><key>StandardErrorPath</key><string>{log}</string>
 </dict></plist>
-""")
+""", encoding="utf-8")
             subprocess.run(["launchctl", "unload", str(pl)], capture_output=True)
             ok = subprocess.run(["launchctl", "load", str(pl)], capture_output=True).returncode == 0
             say("Status daemon running (launchd)" if ok else "Couldn't load the launchd service; run: orrery daemon")
@@ -106,7 +106,7 @@ def install_service(say: Callable[[str], None]) -> bool:
         unit = Path.home() / ".config" / "systemd" / "user" / "orrery.service"
         unit.parent.mkdir(parents=True, exist_ok=True)
         unit.write_text(f"[Unit]\nDescription=Orrery status daemon\n[Service]\nEnvironment=HERMES_ROOT={home}\n"
-                        f"ExecStart={' '.join(cmd)}\nRestart=always\n[Install]\nWantedBy=default.target\n")
+                        f"ExecStart={' '.join(cmd)}\nRestart=always\n[Install]\nWantedBy=default.target\n", encoding="utf-8")
         ok = all(subprocess.run(c, capture_output=True).returncode == 0 for c in
                  (["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", "--now", "orrery.service"]))
         say("Status daemon running (systemd --user)" if ok else "Couldn't start the systemd service; run: orrery daemon")

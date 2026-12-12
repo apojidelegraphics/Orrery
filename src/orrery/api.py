@@ -23,9 +23,9 @@ from .paths import orrery_home
 def token() -> str:
     p = orrery_home() / "token"
     if not p.exists():
-        p.write_text(secrets.token_urlsafe(32))
+        p.write_text(secrets.token_urlsafe(32), encoding="utf-8")
         os.chmod(p, 0o600)
-    return p.read_text().strip()
+    return p.read_text(encoding="utf-8").strip()
 
 
 def _agents_payload():

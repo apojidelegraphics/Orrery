@@ -173,7 +173,18 @@ def cmd_tui(args, tab: str = "orbit"):
     OrreryApp(start_tab=tab).run()
 
 
+def _utf8_console() -> None:
+    """Windows consoles and CI pipes often default to cp1252, which can't print ✓ ◎ ★."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if stream and (stream.encoding or "").lower().replace("-", "") != "utf8":
+                stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main(argv=None):
+    _utf8_console()
     p = argparse.ArgumentParser(prog="orrery", description="See and steer your Hermes agents.")
     p.add_argument("--version", action="version", version=f"orrery {__version__}")
     sub = p.add_subparsers(dest="cmd")

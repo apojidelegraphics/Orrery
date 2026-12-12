@@ -40,14 +40,14 @@ def _write(profile: str, text, source: str) -> None:
     p = d / f"{profile.lower()}.json"
     data = {"task": (" ".join(str(text).split())[:128] if text else None), "at": time.time(), "source": source}
     fd, tmp = tempfile.mkstemp(dir=str(d), prefix=f".{p.name}.")
-    with os.fdopen(fd, "w") as f:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(data, f)
     os.replace(tmp, p)
 
 
 def _current_source(profile: str) -> str:
     try:
-        return json.loads((_root() / "orrery" / "state" / f"{profile.lower()}.json").read_text()).get("source", "")
+        return json.loads((_root() / "orrery" / "state" / f"{profile.lower()}.json").read_text(encoding="utf-8")).get("source", "")
     except Exception:
         return ""
 

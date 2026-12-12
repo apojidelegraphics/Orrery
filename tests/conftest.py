@@ -14,14 +14,14 @@ def hermes(tmp_path, monkeypatch):
                       ("juniper", "DISCORD_BOT_TOKEN=fake-j\n"), ("guest", "DISCORD_BOT_TOKEN=fake-g\n")):
         d = root / "profiles" / name
         (d / "cron").mkdir(parents=True)
-        (d / ".env").write_text(env)
+        (d / ".env").write_text(env, encoding="utf-8")
     jobs = {"jobs": [{"id": "abc", "name": "Morning brief", "schedule": {"display": "0 7 * * *"},
                       "schedule_display": "0 7 * * *", "enabled": True, "state": "scheduled",
                       "next_run_at": "2030-01-01T07:00:00-05:00", "last_status": "ok", "deliver": "discord"}]}
-    (root / "profiles" / "atlas" / "cron" / "jobs.json").write_text(json.dumps(jobs))
+    (root / "profiles" / "atlas" / "cron" / "jobs.json").write_text(json.dumps(jobs), encoding="utf-8")
     (root / "shared").mkdir(parents=True)
     (root / "shared" / "live-status.json").write_text(json.dumps(
-        {"rotate_minutes": 15, "idle": {"atlas": ["Planning", "Watching the board"], "juniper": ["Reading the code"]}}))
+        {"rotate_minutes": 15, "idle": {"atlas": ["Planning", "Watching the board"], "juniper": ["Reading the code"]}}), encoding="utf-8")
     monkeypatch.setenv("HERMES_ROOT", str(root))
     monkeypatch.delenv("ORRERY_HOME", raising=False)
     monkeypatch.delenv("HERMES_HOME", raising=False)

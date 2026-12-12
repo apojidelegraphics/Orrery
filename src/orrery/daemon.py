@@ -26,13 +26,22 @@ log = logging.getLogger("orrery.daemon")
 TICK = 20
 
 
-def _setup_logging() -> None:
-    fh = logging.FileHandler(orrery_home() / "daemon.log")
-    fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+def _setup_logging() -> list:
     root = logging.getLogger("orrery")
     root.setLevel(logging.INFO)
-    root.addHandler(fh)
-    root.addHandler(logging.StreamHandler())
+    fh = logging.FileHandler(orrery_home() / "daemon.log", encoding="utf-8")
+    fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    sh = logging.StreamHandler()
+    for h in (fh, sh):
+        root.addHandler(h)
+    return [fh, sh]
+
+
+def _teardown_logging(handlers: list) -> None:
+    root = logging.getLogger("orrery")
+    for h in handlers:
+        root.removeHandler(h)
+        h.close()
 
 
 class TelegramSync:
@@ -91,7 +100,14 @@ class DiscordSync:
 
 
 async def run(only: Optional[list] = None, platforms: Optional[list] = None, once: bool = False) -> None:
-    _setup_logging()
+    handlers = _setup_logging()
+    try:
+        await _run(only, platforms, once)
+    finally:
+        _teardown_logging(handlers)
+
+
+async def _run(only: Optional[list], platforms: Optional[list], once: bool) -> None:
     agents = [a for a in discover() if not only or a.name in only]
     syncs: Dict[str, list] = {}
     tasks = []
