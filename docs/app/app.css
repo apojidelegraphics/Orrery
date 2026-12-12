@@ -1,5 +1,5 @@
 [hidden]{display:none!important}
-:root{--bg:#070a11;--panel:rgba(16,21,34,.78);--panel2:rgba(28,35,54,.7);--line:rgba(120,140,190,.14);--line2:rgba(120,140,190,.24);--text:#eeebe3;--mute:#8b92a8;--dim:#5d6580;--brass:#d9b26f;--gold:#f3d9a4;--sky:#8fb8ff;--mint:#7fe0c2;--rose:#f29bb0;--amber:#ffbf69;--rail:220px;--drawer:384px}
+:root{--bg:#070a11;--panel:rgba(16,21,34,.78);--panel2:rgba(28,35,54,.7);--line:rgba(120,140,190,.14);--line2:rgba(120,140,190,.24);--text:#eeebe3;--mute:#8b92a8;--dim:#5d6580;--brass:#d9b26f;--gold:#f3d9a4;--sky:#8fb8ff;--mint:#7fe0c2;--rose:#f29bb0;--amber:#ffbf69;--green:#5aa86a;--red:#e2715f;--rail:220px;--drawer:384px}
 *{box-sizing:border-box}html,body{height:100%;margin:0}
 body{color:var(--text);font:14px/1.45 Inter,-apple-system,"Segoe UI",sans-serif;background:var(--bg);overflow:hidden;-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
@@ -156,3 +156,10 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 }
 .frow .sel{max-width:280px}
 #modal .card:has(.soul-edit){width:min(880px,100%)}
+.lim-h{display:flex;justify-content:space-between;align-items:center;margin:20px 4px 10px;font-weight:600;font-size:15px}.lim-h .muted{color:var(--mute);font-weight:400;display:flex;gap:8px;align-items:center}
+.lim-card{border:1px solid var(--line);border-radius:18px;padding:4px 20px}
+.lim-row{display:grid;grid-template-columns:minmax(150px,1.1fr) 2fr minmax(110px,auto);gap:22px;align-items:center;padding:15px 0;border-top:1px solid var(--line);font-size:14px}.lim-row:first-child{border-top:0}
+.sub2{color:var(--mute);font-size:12.5px;margin-top:3px}.sub2 code{font-family:"JetBrains Mono",monospace;font-size:11.5px}
+.lim-bar{height:8px;border-radius:8px;background:rgba(255,255,255,.06);overflow:hidden}.lim-bar i{display:block;height:100%;border-radius:8px}
+.lim-v{text-align:right;font-variant-numeric:tabular-nums}.lim-v.mono{font-family:"JetBrains Mono",monospace}
+@media (max-width:760px){.lim-row{grid-template-columns:1fr auto}.lim-row .lim-bar{grid-column:1/-1;grid-row:2}}

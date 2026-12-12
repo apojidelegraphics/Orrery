@@ -32,6 +32,7 @@ async function refresh() {
     if (state.sel && !agents.find((a) => a.name === state.sel)) { state.sel = null; state.open = false; }
     $('overlay').hidden = true;
     renderSystem();
+    if (!state.limitsAt || Date.now() - state.limitsAt > 120e3) { state.limitsAt = Date.now(); call('/api/limits').then((l) => { state.limits = l; renderSystemLimits(); if (state.view === 'usage') renderLimits(); }).catch(() => {}); }
     if (state.view !== 'system') await loadView(state.view);
   } catch (e) {
     showProblem(e.message);
@@ -44,7 +45,7 @@ async function loadView(v) {
     if (v === 'health') { state.health = await call('/api/health'); renderHealth(); }
     if (v === 'statuses') renderStatuses();
     if (v === 'personas' && !state.editing) { state.personas = await call('/api/personas'); renderPersonas(); }
-    if (v === 'usage') { state.usage = await call('/api/usage'); renderUsage(); }
+    if (v === 'usage') { state.usage = await call('/api/usage'); renderUsage(); call('/api/limits').then((l) => { state.limits = l; renderLimits(); renderSystemLimits(); }).catch(() => {}); }
     if (v === 'logs' && ($('log-live').checked || !$('logs').textContent)) await loadLogs();
     if (v === 'settings' && !state.settingsDirty) {
       const [st, p] = await Promise.all([call('/api/settings'), call('/api/phone').catch(() => null)]);
@@ -85,7 +86,8 @@ function renderSystem() {
   const gw = o.gateway || {}, gv = $('st-gateway');
   gv.className = 'v ' + (gw.online ? 'on' : gw.online === false ? 'off' : '');
   gv.innerHTML = gw.online ? `Online<small>${S.esc(gw.detail && gw.detail !== 'running' ? gw.detail : '')}</small>` : gw.online === false ? 'Offline' : '<small style="margin:0">unknown</small>';
-  $('st-tokens').innerHTML = `${fmtTok(o.tokens_today || 0)}<small>${A.length} agents</small>`;
+  $('st-tokens').innerHTML = `${fmtTok(o.tokens_today || 0)}<small id="st-plan">${A.length} agents</small>`;
+  renderSystemLimits();
   spark($('st-spark'), o.hourly || []);
   const needs = (o.handoffs || []).filter((h) => h.status === 'open' && /^(you|me|lucas|user)$/i.test(h.receiver || '')).length;
   $('st-handoffs').innerHTML = `${o.handoffs_open || 0}<small>${needs ? needs + ' needs you' : 'open'}</small>`;
@@ -336,6 +338,28 @@ async function editSoul(name) {
   try { await call('/api/persona', { agent: name, soul: text }); toast(`${p.title}'s persona saved`); state.personas = await call('/api/personas'); renderPersonas(); } catch (e) { toast('Error: ' + e.message); }
 }
 
+// ---------- plan limits ----------
+function resetsIn(iso) {
+  if (!iso) return '';
+  const s = Math.max(0, (new Date(iso) - Date.now()) / 1000), d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return 'Resets in ' + (d ? `${d}d ${h}h` : h ? `${h}h` : `${Math.max(1, m)}m`);
+}
+function limitColor(p) { return p >= 85 ? 'var(--red)' : p >= 60 ? 'var(--brass)' : 'var(--green)'; }
+function renderSystemLimits() {
+  const el = $('st-plan'), L = state.limits; if (!el || !L || !L.ok) return;
+  const t = (L.windows || []).find((w) => /today|day|5h/i.test(w.label || '')) || (L.windows || [])[0];
+  if (t && t.used_percent != null) el.innerHTML = `<span style="color:${limitColor(t.used_percent)}">${Math.round(t.used_percent)}%</span> of ${S.esc((t.label || 'plan').toLowerCase())}`;
+}
+function renderLimits() {
+  const box = $('limits'); if (!box) return; const L = state.limits;
+  if (!L) { box.innerHTML = '<div class="lim-h"><span>Plan limits</span><span class="muted">checking…</span></div>'; return; }
+  if (!L.ok) { box.innerHTML = `<div class="lim-h"><span>Plan limits</span><button class="mini-b" id="lim-refresh">Refresh</button></div><div class="lim-card glass"><div class="lim-row"><div><div>Not available</div><div class="sub2">${S.esc(L.error || '')}. Orrery asks <code>hermes usage</code>; sign in with <code>hermes model</code> if needed.</div></div></div></div>`; return; }
+  const rows = (L.windows || []).map((w) => { const p = Math.max(0, Math.min(100, Number(w.used_percent) || 0)), c = limitColor(p);
+    return `<div class="lim-row"><div><div>${S.esc(w.label || '')}</div><div class="sub2">${S.esc(resetsIn(w.resets_at) || w.detail || '')}</div></div><div class="lim-bar"><i style="width:${p}%;background:${c}"></i></div><div class="lim-v" style="color:${p >= 60 ? c : 'var(--text)'}">${Math.round(p)}% used</div></div>`; });
+  const det = (L.details || []).map((d) => `<div class="lim-row"><div><div>${S.esc(d.label)}</div></div><div></div><div class="lim-v mono">${S.esc(d.value)}</div></div>`);
+  box.innerHTML = `<div class="lim-h"><span>Plan limits</span><span class="muted">${S.esc(L.plan || L.title || L.provider || '')} <button class="mini-b" id="lim-refresh" title="Ask again">↻</button></span></div><div class="lim-card glass">${rows.concat(det).join('') || '<div class="lim-row"><div>No limits reported</div></div>'}</div>`;
+}
+
 // ---------- usage ----------
 function renderUsage() {
   const U = state.usage; if (!U) return;
@@ -343,10 +367,11 @@ function renderUsage() {
   const maxT = Math.max(1, ...rows.map(([, v]) => v.week)), h = new Date().getHours();
   const maxH = Math.max(1, ...U.hourly), maxD = Math.max(1, ...U.daily.map((d) => d.tokens));
   const money = (v) => v ? '$' + (v < 1 ? v.toFixed(3) : v.toFixed(2)) : '—';
-  $('usage').innerHTML = `<div class="ucards"><div class="stat glass"><div class="k">Today</div><div class="v">${fmtTok(U.today)}<small>tokens</small></div></div><div class="stat glass"><div class="k">Last 7 days</div><div class="v">${fmtTok(U.week)}<small>tokens</small></div></div><div class="stat glass"><div class="k">Estimated cost today</div><div class="v">${money(U.cost_today)}<small>as Hermes reports it</small></div></div></div>
+  $('usage').innerHTML = `<div id="limits"></div><div class="ucards"><div class="stat glass"><div class="k">Today</div><div class="v">${fmtTok(U.today)}<small>tokens</small></div></div><div class="stat glass"><div class="k">Last 7 days</div><div class="v">${fmtTok(U.week)}<small>tokens</small></div></div><div class="stat glass"><div class="k">Estimated cost today</div><div class="v">${money(U.cost_today)}<small>as Hermes reports it</small></div></div></div>
     <div class="twocol"><div class="chart glass"><h3>Today, by hour</h3><div class="bars">${U.hourly.map((v, i) => `<div class="${i === h ? 'now' : ''}" style="height:${(v / maxH) * 100}%;opacity:${i > h ? .25 : 1}" title="${i}:00 · ${fmtTok(v)}"></div>`).join('')}</div><div class="bx"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>11p</span></div></div>
     <div class="chart glass"><h3>Last 7 days</h3><div class="bars">${U.daily.map((d, i) => `<div class="${i === 6 ? 'now' : ''}" style="height:${(d.tokens / maxD) * 100}%" title="${d.date} · ${fmtTok(d.tokens)}"></div>`).join('')}</div><div class="bx">${U.daily.map((d) => `<span>${new Date(d.date + 'T12:00').toLocaleDateString([], { weekday: 'narrow' })}</span>`).join('')}</div></div></div>
     <div class="tablewrap glass" style="margin-top:12px"><table><tr><th>Agent</th><th>Today</th><th>7 days</th><th>Sessions today</th><th>Cost today</th><th>Model</th></tr>${rows.map(([n, v]) => { const i = state.agents.findIndex((a) => a.name === n), c = S.colors(Math.max(0, i))[1]; return `<tr><td><b>${S.esc(n[0].toUpperCase() + n.slice(1))}</b></td><td>${fmtTok(v.today)}</td><td style="min-width:160px">${fmtTok(v.week)}<div class="hbar"><i style="width:${(v.week / maxT) * 100}%;background:${c}"></i></div></td><td>${v.sessions_today}</td><td>${money(v.cost_today)}</td><td style="color:var(--mute)">${S.esc(v.model || '—')}</td></tr>`; }).join('') || '<tr><td colspan="6" class="empty">No usage recorded yet.</td></tr>'}</table></div>`;
+  renderLimits();
 }
 
 // ---------- logs ----------
@@ -471,6 +496,7 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('#rp-close')) return closePanel();
   if (e.target.closest('#takeover') || e.target.closest('#takeover2')) return takeOver();
   if (e.target.closest('#save-settings')) return saveSettings();
+  if (e.target.closest('#lim-refresh')) { state.limits = null; renderLimits(); try { state.limits = await call('/api/limits?refresh=1'); } catch (err) { state.limits = { ok: false, error: err.message }; } renderLimits(); renderSystemLimits(); return; }
   const sb = e.target.closest('[data-soul]'); if (sb) return editSoul(sb.dataset.soul);
   if (e.target.closest('#bulk-set')) return bulk(true);
   if (e.target.closest('#bulk-clear')) return bulk(false);

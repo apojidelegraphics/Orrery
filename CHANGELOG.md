@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 — 2026-12-12
+- **Plan limits** on the Usage page: today / this week / this month with reset times, plus top-up credits, straight from your provider (Nous Portal and others) via `hermes usage --json`. The Tokens today card shows how much of today's plan you've used.
+- Test values that look like tokens are assembled at run time, so GitHub's secret scanning doesn't block pushes.
+
 ## 0.4.0 — 2026-12-12
 - **All the pages are back:** Statuses (every agent at a glance, set one status for everyone), Personas (role, model and SOUL.md, editable with automatic backups), Usage (tokens and cost today and over 7 days, by hour and by agent, read from Hermes' own records), Logs (gateway, agent, errors and Orrery logs with secrets blanked out) and Settings.
 - **Idle is back:** agents show online while working and for a while after, then idle (the moon). Both looks and the delay are in Settings; the delay is imported from live-status.

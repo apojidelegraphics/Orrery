@@ -44,3 +44,19 @@ def test_persona_role_and_soul(hermes):
     p = {x["name"]: x for x in personas.personas()}["atlas"]
     assert p["role"] == "orchestrator" and "very brief" in p["soul"]
     assert list((hermes / "profiles" / "atlas").glob("SOUL.md.bak-*"))
+
+
+def test_plan_limits_from_hermes_usage(hermes, monkeypatch, tmp_path):
+    import json as _json
+    from orrery import limits, util
+    doc = {"provider": "nous", "title": "Nous credits", "plan": "Hermes Plus", "fetched_at": "2026-12-12T03:00:00",
+           "windows": [{"label": "Today", "used_percent": 26.0, "resets_at": "2026-12-12T15:00:00", "detail": None}],
+           "details": ["Top-up credits: $10.00", "Top up via /billing topup"], "unavailable_reason": None}
+
+    class R:
+        returncode, stdout, stderr = 0, _json.dumps(doc), ""
+    monkeypatch.setattr(util, "find_exe", lambda name: "/usr/bin/hermes")
+    monkeypatch.setattr(limits.subprocess, "run", lambda *a, **k: R())
+    out = limits.plan_limits(refresh=True)
+    assert out["ok"] and out["plan"] == "Hermes Plus" and out["windows"][0]["used_percent"] == 26.0
+    assert out["details"] == [{"label": "Top-up credits", "value": "$10.00"}]

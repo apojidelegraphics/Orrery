@@ -196,6 +196,9 @@ class Handler(BaseHTTPRequestHandler):
                                         q.get("q") or None, int(q.get("lines") or 300)))
         if path == "/api/settings":
             return self._send(200, _settings())
+        if path == "/api/limits":
+            from .limits import plan_limits
+            return self._send(200, plan_limits(refresh=q.get("refresh") == "1"))
         if path == "/api/phone":
             return self._send(200, _phone_info())
         if path == "/api/overview":
