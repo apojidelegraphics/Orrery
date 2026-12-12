@@ -4,18 +4,18 @@
 
 <h1 align="center">Orrery</h1>
 <p align="center"><b>Every agent, in orbit.</b><br>
-See and steer a team of <a href="https://github.com/NousResearch/hermes-agent">Hermes</a> agents (statuses, routines, handoffs and health) from your terminal.<br>
+See and steer a team of <a href="https://github.com/NousResearch/hermes-agent">Hermes</a> agents (statuses, routines, handoffs and health) from a desktop app or your terminal.<br>
 Works with Discord, Telegram, iMessage and everything else Hermes connects to.</p>
 
 <p align="center">
-  <a href="https://github.com/apojidelegraphics/Orrery/actions/workflows/tests.yml"><img src="https://github.com/apojidelegraphics/Orrery/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
-  <a href="https://github.com/apojidelegraphics/Orrery/releases"><img src="https://img.shields.io/github/v/release/apojidelegraphics/orrery?include_prereleases&color=d9b26f" alt="release"></a>
+  <a href="https://github.com/apojidelegraphics/orrery/actions/workflows/tests.yml"><img src="https://github.com/apojidelegraphics/orrery/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
+  <a href="https://github.com/apojidelegraphics/orrery/releases"><img src="https://img.shields.io/github/v/release/apojidelegraphics/orrery?include_prereleases&color=d9b26f" alt="release"></a>
   <img src="https://img.shields.io/badge/macOS%20·%20Windows%20·%20Linux-8fb8ff" alt="platforms">
   <img src="https://img.shields.io/badge/python-3.9%2B-7fe0c2" alt="python">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-b9a4ff" alt="MIT"></a>
 </p>
 
-<p align="center"><a href="https://apojidelegraphics.github.io/Orrery/">Website</a> · <a href="https://apojidelegraphics.github.io/Orrery/app.html">Live preview</a> · <a href="#install">Install</a> · <a href="#commands">Commands</a> · <a href="CHANGELOG.md">Changelog</a></p>
+<p align="center"><a href="https://apojidelegraphics.github.io/orrery/">Website</a> · <a href="https://apojidelegraphics.github.io/orrery/app.html">Live preview</a> · <a href="#install">Install</a> · <a href="#commands">Commands</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
 > **Early preview (0.1).** Covered by automated tests on macOS, Windows and Linux; real-world testing is in progress. Expect rough edges, and please open issues.
 
@@ -39,7 +39,7 @@ Orrery puts all of that in one place and lets you change it.
   - You can set a **custom status for a set time** (30m, 2h, until tonight, 18:30). When it runs out, the agent goes back to its defaults.
   - While an agent is actually working, its live task shows first.
 - 📡 **Shows up where your agents live:** the status daemon keeps each bot's Discord custom status and Telegram bio in sync.
-- 🛰 **orrery-agent plugin:** gives agents a `set_status` tool, and shows tasks like *"Searching the web"* automatically while they work.
+- 🛰 **orrery-agent plugin:** gives agents an `orrery_status` tool, and shows tasks like *"Searching the web"* automatically while they work.
 - ◷ **Routines:** every scheduled job across every agent, with next run, last result, and whether it's gated.
 - ⇄ **Handoffs:** reads handoff cards if your team passes work between agents.
 - ♥ **Doctor:** one command to check that everything is wired up.
@@ -52,7 +52,7 @@ Orrery puts all of that in one place and lets you change it.
 ## Install
 You need [Hermes](https://github.com/NousResearch/hermes-agent) set up with at least one profile.
 
-**Option 1: download a build** (no Python needed). Grab the file for your computer from [Releases](https://github.com/apojidelegraphics/Orrery/releases), put it on your PATH as `orrery`, then:
+**Option 1: download a build** (no Python needed). Grab the file for your computer from [Releases](https://github.com/apojidelegraphics/orrery/releases), put it on your PATH as `orrery`, then:
 ```bash
 orrery setup              # adds the orrery-agent plugin to every profile
 hermes gateway restart
@@ -60,34 +60,53 @@ orrery
 ```
 <sub>On macOS, the first time: `xattr -d com.apple.quarantine ./orrery-macos-*` (builds aren't notarized yet).</sub>
 
-**Option 2: from source** (macOS / Linux):
+**From source** (macOS / Linux):
 ```bash
-git clone https://github.com/apojidelegraphics/Orrery && cd orrery
+git clone https://github.com/apojidelegraphics/orrery && cd orrery
 bash scripts/install.sh
 hermes gateway restart
 orrery
 ```
 **Windows** (PowerShell):
 ```powershell
-git clone https://github.com/apojidelegraphics/Orrery; cd orrery
+git clone https://github.com/apojidelegraphics/orrery; cd orrery
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 hermes gateway restart
 orrery
 ```
 **Or with pipx / uv:**
 ```bash
-pipx install "orrery-agents[discord] @ git+https://github.com/apojidelegraphics/Orrery"
+pipx install "orrery-agents[discord] @ git+https://github.com/apojidelegraphics/orrery"
 orrery setup
 ```
 
 ### Turn on live statuses
 When you're ready for Orrery to show statuses on Discord and Telegram:
 ```bash
-orrery setup --replace-live-status    # switches off the older live-status plugin, starts the daemon at log-in
-hermes gateway restart
+orrery setup --replace-live-status --restart   # switches off the older live-status plugin, starts the daemon at log-in, restarts your agents
 orrery status myagent "Testing Orrery" --for 30m
 ```
-The daemon runs as a launchd agent on macOS, a systemd user service on Linux, and a Task Scheduler task on Windows.
+Or press **Hand control to Orrery** in the desktop app. The daemon runs as a launchd agent on macOS, a systemd user service on Linux, and a Task Scheduler task on Windows.
+
+### Run the desktop app from source
+```bash
+npm install
+npm start                 # uses the Python engine in src/ directly
+npm run install-app       # macOS: build Orrery.app into /Applications (ad-hoc signed)
+```
+
+## On your phone
+
+The same app runs in your browser at **https://apojidelegraphics.github.io/Orrery/app/** (add it to your home screen). There's a demo with made-up agents if you just want to look.
+
+To connect it to your own agents, privately:
+
+1. Install [Tailscale](https://tailscale.com) on your computer and your phone (same account).
+2. Make sure Orrery's status service is running (the **Hand control to Orrery** button in the app, or `orrery setup --replace-live-status --restart`). It serves the phone app on `127.0.0.1:9230`.
+3. Share it on your tailnet: `tailscale serve --bg 9230`
+4. In the desktop app open **Health → Copy phone link**, send it to yourself, and open it on your phone.
+
+Your key stays on your phone and only goes to your own computer. Nothing is exposed to the public internet.
 
 ## Commands
 | Command | What it does |
@@ -100,7 +119,7 @@ The daemon runs as a launchd agent on macOS, a systemd user service on Linux, an
 | `orrery rotate 20` | Defaults change every 20 min (`--agent NAME` for one agent) |
 | `orrery routines` · `orrery handoffs` | Scheduled jobs · handoff cards |
 | `orrery doctor` | Check the setup |
-| `orrery setup` | Install the plugin (`--replace-live-status`, `--service`, `--remove`) |
+| `orrery setup` | Install the plugin (`--replace-live-status`, `--service`, `--restart`, `--remove`) |
 | `orrery daemon` | Run the status sync in the foreground |
 | `orrery serve` | Local API on `127.0.0.1:9230` (for the upcoming desktop app) |
 
@@ -134,7 +153,8 @@ Orrery keeps its data next to Hermes:
 - `token` is the API key.
 
 ## Roadmap
-- [ ] Desktop app (macOS · Windows · Linux), plus the same pages as a tab in `hermes dashboard`
+- [x] Desktop app (macOS · Windows · Linux)
+- [ ] The same pages as a tab in `hermes dashboard`
 - [ ] Handoff board, persona (SOUL) editor with backups, token cost per routine
 - [ ] Phone check-ins through the website + Tailscale
 - [ ] Setup wizard and more add-ons: routine gate, guest guard, greeter, vault sync

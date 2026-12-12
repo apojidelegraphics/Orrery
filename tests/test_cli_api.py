@@ -46,3 +46,13 @@ def test_daemon_once_without_network(hermes, monkeypatch):
     asyncio.run(daemon.run(platforms=["telegram"], once=True))
     b = daemon.heartbeat()
     assert b and "atlas" in b["agents"] and b["agents"]["atlas"]["platforms"] == ["telegram"]
+
+
+def test_live_status_compat(hermes, capsys):
+    import json, time
+    d = hermes / "shared" / "status"; d.mkdir(parents=True, exist_ok=True)
+    (d / "atlas.json").write_text(json.dumps({"task": None, "showing": "Three steps ahead", "at": time.time()}), encoding="utf-8")
+    from orrery.live import legacy_active, shown
+    assert legacy_active() and shown("atlas") == {"text": "Three steps ahead", "source": "live-status"}
+    cli.main(["agents"]); out = capsys.readouterr().out
+    assert "Three steps ahead" in out and "live-status" in out

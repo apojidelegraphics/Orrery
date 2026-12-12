@@ -1,0 +1,37 @@
+// Builds the phone/web version of the app into docs/app/ (served by GitHub Pages).
+// Same screens as the desktop app; web-bridge.js stands in for the desktop bridge.
+const fs = require('fs');
+const path = require('path');
+const root = path.join(__dirname, '..');
+const src = path.join(root, 'renderer');
+const out = path.join(root, 'docs', 'app');
+
+fs.rmSync(out, { recursive: true, force: true });
+fs.mkdirSync(path.join(out, 'fonts'), { recursive: true });
+for (const f of ['app.js', 'app.css', 'shared.js', 'planets.js', 'fonts.css', 'web-bridge.js']) fs.copyFileSync(path.join(src, f), path.join(out, f));
+for (const f of fs.readdirSync(path.join(src, 'fonts'))) fs.copyFileSync(path.join(src, 'fonts', f), path.join(out, 'fonts', f));
+fs.copyFileSync(path.join(root, 'assets', 'icon.png'), path.join(out, 'icon.png'));
+
+let html = fs.readFileSync(path.join(src, 'index.html'), 'utf8');
+html = html
+  .replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/,
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https: http://127.0.0.1:* http://localhost:*">`)
+  .replace('<title>Orrery</title>', `<title>Orrery</title>
+<meta name="theme-color" content="#070a11">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Orrery">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">`)
+  .replace('<script src="shared.js"></script>', '<script src="web-bridge.js"></script>\n<script src="shared.js"></script>');
+html = html.replace('<!DOCTYPE html>', '<!DOCTYPE html>\n<!-- Built from renderer/ by scripts/build-web.js. Edit renderer/, then run: npm run web -->');
+fs.writeFileSync(path.join(out, 'index.html'), html);
+fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({
+  name: 'Orrery', short_name: 'Orrery', start_url: './', scope: './', display: 'standalone',
+  background_color: '#070a11', theme_color: '#070a11', description: 'Your Hermes agents, in orbit.',
+  icons: [{ src: 'icon.png', sizes: '1024x1024', type: 'image/png', purpose: 'any' }],
+}, null, 2) + '\n');
+console.log('✓ docs/app built');

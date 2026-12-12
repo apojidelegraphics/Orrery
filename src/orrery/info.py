@@ -122,7 +122,8 @@ def health() -> List[Check]:
     checks = [Check("Hermes home", hermes_home().is_dir(), str(hermes_home()))]
     agents = discover()
     checks.append(Check("Agents found", bool(agents), ", ".join(a.name for a in agents) or "none"))
-    hermes = shutil.which("hermes")
+    from .util import find_exe
+    hermes = find_exe("hermes")
     checks.append(Check("hermes command", bool(hermes), hermes or "not on PATH"))
     if hermes:
         try:
@@ -135,11 +136,21 @@ def health() -> List[Check]:
     b = heartbeat()
     checks.append(Check("Status daemon", b["alive"] if b else None,
                         f"last tick {b['seen']}" if b else "not started (orrery daemon)"))
-    try:
-        import discord  # noqa: F401
-        checks.append(Check("discord.py", True, "installed"))
-    except ImportError:
-        checks.append(Check("discord.py", None, "not installed: Discord statuses off"))
+    from .live import daemon_problem, legacy_active
+    prob = daemon_problem()
+    if prob:
+        checks.append(Check("Status service", False, prob))
+    from .util import use_bundled_certs
+    use_bundled_certs()
+    import os
+    import ssl
+    ca = os.environ.get("SSL_CERT_FILE") or ssl.get_default_verify_paths().cafile
+    checks.append(Check("HTTPS certificates", bool(ca and os.path.exists(ca)), ca or "none found"))
+    if legacy_active():
+        checks.append(Check("Who controls statuses", False,
+                            "the older live-status plugin, not Orrery — run: orrery setup --replace-live-status"))
+    elif b and b["alive"]:
+        checks.append(Check("Who controls statuses", True, "Orrery"))
     for a in agents:
         if (a.home / "plugins" / "live-status").is_dir():
             checks.append(Check(f"{a.name}: old live-status plugin", None,

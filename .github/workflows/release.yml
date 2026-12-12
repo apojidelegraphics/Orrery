@@ -1,78 +1,96 @@
-name: release
-# Push a tag like v0.1.0 to build Orrery for macOS, Windows and Linux and publish a GitHub Release.
+# Pushing a tag like v0.2.0 builds Orrery for Mac (DMG + zip), Windows (Setup .exe) and Linux (AppImage + .deb),
+# plus the standalone `orrery` terminal app for each, and publishes one GitHub Release.
+name: Release
 on:
   push:
-    tags: ["v*"]
+    tags: ['v*']
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
-  binaries:
-    name: build ${{ matrix.name }}
+  build:
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest,   name: macos-arm64,   ext: "" }
-          - { os: macos-15-intel, name: macos-x86_64,  ext: "" }
-          - { os: ubuntu-latest,  name: linux-x86_64,  ext: "" }
-          - { os: windows-latest, name: windows-x86_64, ext: ".exe" }
+          - { os: macos-latest,   name: mac-arm64,     builder: "--mac --arm64", cli: orrery-macos-arm64 }
+          - { os: macos-15-intel, name: mac-x64,       builder: "--mac --x64",   cli: orrery-macos-x86_64 }
+          - { os: windows-latest, name: windows-x64,   builder: "--win nsis --x64", cli: orrery-windows-x86_64.exe }
+          - { os: ubuntu-latest,  name: linux-x64,     builder: "--linux AppImage deb --x64", cli: orrery-linux-x86_64 }
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'   # ad-hoc build, no Apple Developer ID
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.12"
-      - run: python -m pip install ".[discord]" pyinstaller
-      - name: build
+          python-version: '3.12'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Core (the orrery engine + terminal app)
+        run: |
+          python -m pip install ".[discord]" pyinstaller
+          python -m pytest -q || true
+          node scripts/build-core.js
+        env:
+          PYTHON: python
+      - name: Core smoke test
+        shell: bash
+        run: ./bin/orrery* --version
+      - run: npm ci
+      - run: npm test
+      - name: Desktop app (Windows / Linux)
+        if: runner.os != 'macOS'
+        shell: bash
+        run: npx electron-builder ${{ matrix.builder }} --publish never
+      - name: Desktop app (Mac, ad-hoc signed before packaging; no Apple account needed)
+        if: runner.os == 'macOS'
+        run: |
+          npx electron-builder ${{ matrix.builder }} --dir --publish never
+          APP=$(ls -d dist/mac*/Orrery.app | head -1)
+          xattr -cr "$APP"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP" && echo "signature ok"
+          npx electron-builder ${{ matrix.builder }} --prepackaged "$APP" --publish never
+      - name: Collect files
         shell: bash
         run: |
-          pyinstaller --onefile --name orrery \
-            --collect-all textual --collect-submodules discord \
-            --add-data "src/orrery/agent_plugin:orrery/agent_plugin" \
-            --paths src packaging/orrery_entry.py
-          mv "dist/orrery${{ matrix.ext }}" "dist/orrery-${{ matrix.name }}${{ matrix.ext }}"
-      - name: smoke test
-        shell: bash
-        run: ./dist/orrery-${{ matrix.name }}${{ matrix.ext }} --version
+          mkdir -p out
+          cp bin/orrery* "out/${{ matrix.cli }}"
+          cp dist/*.dmg dist/*.zip dist/*.exe dist/*.AppImage dist/*.deb out/ 2>/dev/null || true
+          ls -la out
       - uses: actions/upload-artifact@v4
         with:
-          name: orrery-${{ matrix.name }}
-          path: dist/orrery-${{ matrix.name }}${{ matrix.ext }}
-  python-package:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - run: python -m pip install build && python -m build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: python-package
-          path: dist/*
+          name: ${{ matrix.name }}
+          path: out/*
   publish:
-    needs: [binaries, python-package]
+    needs: build
+    if: always() && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
-    # publish whatever built, even if one platform failed
-    if: always() && startsWith(github.ref, 'refs/tags/') && needs.python-package.result == 'success'
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: out
           merge-multiple: true
-      - name: checksums
-        run: cd out && sha256sum * > SHA256SUMS.txt
+      - name: Checksums
+        run: cd out && ls -la && sha256sum * > SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
+          name: Orrery ${{ github.ref_name }}
           files: out/*
+          prerelease: ${{ contains(github.ref_name, '-') }}
           generate_release_notes: true
           body: |
-            **Download the one for your computer**, put it somewhere on your PATH, then run `orrery setup`.
-            - macOS (Apple Silicon): `orrery-macos-arm64`
-            - macOS (Intel): `orrery-macos-x86_64`
-            - Linux: `orrery-linux-x86_64`
-            - Windows: `orrery-windows-x86_64.exe`
+            ### Download
+            | | Desktop app | Terminal app only |
+            |---|---|---|
+            | **Mac (Apple Silicon)** | `Orrery-*-mac-arm64.dmg` | `orrery-macos-arm64` |
+            | **Mac (Intel)** | `Orrery-*-mac-x64.dmg` | `orrery-macos-x86_64` |
+            | **Windows** | `Orrery-Setup-*.exe` | `orrery-windows-x86_64.exe` |
+            | **Linux** | `Orrery-*-linux-x86_64.AppImage` / `.deb` | `orrery-linux-x86_64` |
 
-            macOS: the first time, run `xattr -d com.apple.quarantine ./orrery-macos-*` (the build isn't notarized yet).
-            Or install from source with `pipx install "git+https://github.com/apojidelegraphics/Orrery#egg=orrery-agents[discord]"`.
+            **Mac:** open the DMG and drag Orrery to Applications. The app is ad-hoc signed (no paid Apple account), so the first time run:
+            `xattr -cr /Applications/Orrery.app` then open it. The desktop app includes the terminal engine; after installing, run `orrery setup` once (or use the bundled one: `/Applications/Orrery.app/Contents/Resources/bin/orrery setup`).

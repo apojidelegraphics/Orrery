@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<!-- Built from renderer/ by scripts/build-web.js. Edit renderer/, then run: npm run web -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https: http://127.0.0.1:* http://localhost:*">
+<title>Orrery</title>
+<meta name="theme-color" content="#070a11">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Orrery">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div class="drag"></div>
+<div class="app" id="app">
+  <aside class="rail glass">
+    <div class="logo"><svg width="32" height="32" viewBox="0 0 32 32"><defs><radialGradient id="ls" cx=".4" cy=".35"><stop offset="0" stop-color="#fff6de"/><stop offset="1" stop-color="#d9b26f"/></radialGradient></defs><circle cx="16" cy="16" r="14" fill="none" stroke="#d9b26f" stroke-opacity=".9"/><circle cx="16" cy="16" r="8" fill="none" stroke="#d9b26f" stroke-opacity=".45"/><circle cx="16" cy="16" r="3.6" fill="url(#ls)"/><circle cx="28.1" cy="9" r="2.6" fill="#8fb8ff"/><circle cx="10.4" cy="21.6" r="1.8" fill="#7fe0c2"/></svg><span class="lbl">Orrery</span></div>
+    <button class="nav on" data-view="system" title="System"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor"><circle cx="8" cy="8" r="6.5"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/></svg><span class="lbl">System</span><span class="n" id="n-agents"></span></button>
+    <button class="nav" data-view="routines" title="Routines"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.5V8l2.5 1.5"/></svg><span class="lbl">Routines</span><span class="n" id="n-routines"></span></button>
+    <button class="nav" data-view="handoffs" title="Handoffs"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M2 5h10l-2.5-2.5M14 11H4l2.5 2.5"/></svg><span class="lbl">Handoffs</span><span class="n" id="n-handoffs"></span></button>
+    <button class="nav" data-view="health" title="Health"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M8 14s-5.5-3.3-5.5-7.2A3 3 0 0 1 8 4.6a3 3 0 0 1 5.5 2.2C13.5 10.7 8 14 8 14z"/></svg><span class="lbl">Health</span><span class="n warn" id="n-health"></span></button>
+    <div class="side-foot"><span class="pulse" id="core-dot"></span><div class="lbl" id="core-label">Starting…</div></div>
+    <button class="collapse" id="collapse" title="Hide labels (⌘B)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg><span class="lbl">Collapse</span></button>
+  </aside>
+
+  <main>
+    <!-- SYSTEM -->
+    <section class="view on" id="view-system">
+      <div class="top"><div><h1>Your <i>system</i></h1><div class="sub" id="sys-sub">Connecting to your agents…</div></div><div class="chips" id="chips"></div></div>
+      <div class="banner" id="banner" hidden></div>
+      <div class="stats">
+        <div class="stat"><div class="k">Agents</div><div class="v" id="st-agents">—</div></div>
+        <div class="stat"><div class="k">Working now</div><div class="v" id="st-working">—</div></div>
+        <div class="stat"><div class="k">Custom statuses</div><div class="v" id="st-custom">—</div></div>
+        <div class="stat"><div class="k">Next routine</div><div class="v" id="st-next">—</div></div>
+      </div>
+      <div class="stage" id="stage">
+        <canvas id="orbit"></canvas>
+        <div class="callout" id="callout" hidden></div>
+        <div class="hint" id="hint">Click a planet to edit its status</div>
+      </div>
+      <div class="roster" id="roster"></div>
+    </section>
+    <!-- ROUTINES -->
+    <section class="view" id="view-routines"><div class="top"><div><h1><i>Routines</i></h1><div class="sub">Every scheduled job across your agents</div></div></div><div class="tablewrap glass"><table id="routines"></table></div></section>
+    <!-- HANDOFFS -->
+    <section class="view" id="view-handoffs"><div class="top"><div><h1><i>Handoffs</i></h1><div class="sub">Work your agents passed to each other</div></div></div><div class="kanban" id="handoffs"></div></section>
+    <!-- HEALTH -->
+    <section class="view" id="view-health"><div class="top"><div><h1><i>Health</i></h1><div class="sub">Is everything wired up?</div></div></div><div class="checks glass" id="health"></div><div class="phone glass" id="phone"></div></section>
+  </main>
+
+  <section class="drawer glass" id="rp" aria-hidden="true">
+    <div class="grab"></div>
+    <button class="x" id="rp-close" title="Close (Esc)">×</button>
+    <div class="rph"><div class="ball" id="rp-ball"></div><div><h2 id="rp-name">—</h2><div class="sub" id="rp-sub"></div></div></div>
+    <div class="livebox" id="rp-live"></div>
+    <div class="lbl"><span>Custom status</span><span id="rp-count">0 / 128</span></div>
+    <input class="input" id="rp-text" maxlength="128" placeholder="What should it say?">
+    <div class="presets"><button data-preset="🎧 Focus mode">🎧 focus</button><button data-preset="🛠 Building">🛠 building</button><button data-preset="🌙 Away for now">🌙 away</button></div>
+    <div class="lbl"><span>Keep it for</span></div>
+    <div class="durs" id="durs">
+      <button data-dur="30m">30m</button><button data-dur="1h">1h</button><button data-dur="2h" class="on">2h</button><button data-dur="4h">4h</button><button data-dur="tonight">Until tonight</button><button data-dur="">No end</button>
+    </div>
+    <div class="timeline" id="rp-timeline" hidden><div class="tl"><div class="bar"></div><div class="fill" id="tl-fill"></div><div class="knob" id="tl-knob"></div></div><div class="tlx"><span id="tl-a"></span><span id="tl-b"></span></div></div>
+    <div class="btns"><button class="b b2" id="rp-clear">Clear</button><button class="b b1" id="rp-set">Set status</button></div>
+    <div class="lbl"><span>Default rotation</span><span>every <input id="rp-rotate" type="number" min="1" max="1440"> min</span></div>
+    <div id="rp-defs"></div>
+    <div class="addrow"><input class="input small" id="rp-add" maxlength="128" placeholder="+ Add a default status, then press Enter"></div>
+    <div class="lbl"><span>Where it shows</span></div>
+    <div class="pt" id="rp-where"></div>
+  </section>
+</div>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="card glass">
+    <h2 id="ov-title">Can't find the Orrery core</h2>
+    <p id="ov-body"></p>
+    <pre id="ov-code"></pre>
+    <div class="btns"><button class="b b2" id="ov-docs">Open the guide</button><button class="b b1" id="ov-retry">Try again</button></div>
+  </div>
+</div>
+<div class="overlay" id="modal" hidden>
+  <div class="card glass">
+    <h2 id="md-title"></h2>
+    <div id="md-body"></div>
+    <div class="btns" id="md-btns"><button class="b b2" id="md-no">Cancel</button><button class="b b1" id="md-yes">Continue</button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="web-bridge.js"></script>
+<script src="shared.js"></script>
+<script src="planets.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

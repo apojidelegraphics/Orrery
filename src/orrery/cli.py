@@ -29,17 +29,23 @@ def _need(name: str):
 
 def cmd_agents(args):
     t = Table(box=None, header_style="#8b92a8", pad_edge=False)
-    for c in ("AGENT", "PLATFORMS", "STATUS", "", "ROUTINES"):
+    for c in ("AGENT", "PLATFORMS", "LIVE NOW", "ORRERY", "", "ROUTINES"):
         t.add_column(c)
     from .info import routines
+    from .live import legacy_active, shown
     rs = routines()
     for a in discover():
         st = store.resolve(a.name)
+        lv = shown(a.name)
         left = f"  [#6f7690]({human_left(st.until)})[/]" if st.kind == "custom" and st.until else ""
         n = sum(1 for r in rs if r.agent == a.name)
-        t.add_row(f"[bold]{a.title}[/]", " ".join(SHORT.get(p, p) for p in a.platforms),
+        live_txt = (lv["text"] or "—") if lv else "[#505874]unknown[/]"
+        t.add_row(f"[bold]{a.title}[/]", " ".join(SHORT.get(p, p) for p in a.platforms), live_txt,
                   f"[{KIND_STYLE[st.kind]}]{KIND_LABEL[st.kind]}[/]", st.text + left, str(n or ""))
     con.print(t)
+    if legacy_active():
+        con.print("[#ffbf69]The older live-status plugin is still controlling Discord, so Orrery's statuses aren't live yet.[/]\n"
+                  "[#8b92a8]Hand control to Orrery: orrery setup --replace-live-status --restart[/]")
 
 
 def cmd_status(args):
@@ -62,6 +68,10 @@ def cmd_status(args):
     c = store.set_custom(a.name, args.text, until)
     when = f"until {until.strftime('%I:%M %p').lstrip('0').lower()} ({human_left(until)})" if until else "with no end"
     con.print(f"[#f3d9a4]★[/] {a.title}: “{c['text']}” {when}. Then back to defaults.")
+    from .live import legacy_active
+    if legacy_active():
+        con.print("[#ffbf69]Heads up: the older live-status plugin still controls Discord, so this won't show there yet.[/] "
+                  "[#8b92a8]Run: orrery setup --replace-live-status[/]")
 
 
 def cmd_clear(args):
@@ -165,7 +175,7 @@ def cmd_serve(args):
 def cmd_setup(args):
     from .setup import run
     run(replace_live_status=args.replace_live_status, service=args.service, remove=args.remove,
-        say=lambda m: con.print(f"[#d9b26f]◎[/] {m}"))
+        restart=args.restart, say=lambda m: con.print(f"[#d9b26f]◎[/] {m}"))
 
 
 def cmd_tui(args, tab: str = "orbit"):
@@ -185,6 +195,8 @@ def _utf8_console() -> None:
 
 def main(argv=None):
     _utf8_console()
+    from .util import use_bundled_certs
+    use_bundled_certs()
     p = argparse.ArgumentParser(prog="orrery", description="See and steer your Hermes agents.")
     p.add_argument("--version", action="version", version=f"orrery {__version__}")
     sub = p.add_subparsers(dest="cmd")
@@ -227,6 +239,7 @@ def main(argv=None):
     s = sub.add_parser("setup", help="install the agent plugin (and the status service) into Hermes")
     s.add_argument("--replace-live-status", action="store_true", help="switch off the older live-status plugin and start the daemon")
     s.add_argument("--service", action="store_true", help="run the status daemon in the background at log-in")
+    s.add_argument("--restart", action="store_true", help="restart your agents afterwards (hermes gateway restart)")
     s.add_argument("--remove", action="store_true", help="undo setup (keeps your statuses)")
     s.set_defaults(fn=cmd_setup)
     s = sub.add_parser("serve", help="local API for the desktop app")

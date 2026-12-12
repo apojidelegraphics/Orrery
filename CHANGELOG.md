@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0 — 2026-12-12
+- **Statuses really go live on Discord.** Fixed the certificate error that stopped the standalone build from connecting to Discord, and the status service now reconnects on its own and reports problems instead of failing quietly.
+- **Hand control to Orrery** from the app: one button switches off the older live-status plugin (now found by its real plugin name), starts the status service and restarts your agents. Same as `orrery setup --replace-live-status --restart`.
+- The agent tool is now `orrery_status`, so it no longer clashes with live-status's `set_status`.
+- **New orbit:** fills the window; every agent is its own textured, sun-lit, spinning planet (gas giants, ringed, rocky, ice, storm worlds) with moons and trails.
+- The status editor is a drawer that opens when you pick a planet and closes with × or Esc; the sidebar collapses to icons (⌘B).
+- **Phone and web app** on GitHub Pages (`/app`): the same app in your browser, connecting to your computer privately through Tailscale. Includes a demo with made-up agents.
+- The status service also serves the phone app on 127.0.0.1:9230 (share it with `tailscale serve --bg 9230`).
+
+## 0.2.0 — 2026-12-11
+- **Desktop app** for macOS (Apple Silicon + Intel), Windows and Linux: live orbit of your agents, status editor (custom status with a timer, editable default rotation, rotation speed), routines, handoffs and health. Ships with the Orrery engine built in.
+- **Shows what's really live:** reads what's on Discord right now, including from the older live-status plugin, and says plainly when that plugin, not Orrery, is in control.
+- Planets are spread evenly around each ring; bundled fonts (works offline); finds `hermes`/`orrery` even when opened from the Dock.
+- Release builds now produce installers (DMG, Setup.exe, AppImage, .deb) plus the terminal app for each system.
+
 ## 0.1.0 — 2026-12-11
 First preview.
 - Terminal app: orbit view, agents, statuses, routines, handoffs and health tabs

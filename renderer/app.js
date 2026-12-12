@@ -1,0 +1,396 @@
+/* Orrery: live view of your Hermes agents. Data comes from the Orrery core via window.orrery
+   (the desktop app's bridge, or web-bridge.js on the phone/web version). */
+const S = window.OrreryShared, PL = window.OrreryPlanets;
+const $ = (id) => document.getElementById(id);
+const state = { agents: [], overview: null, routines: [], handoffs: [], health: [], phone: null, sel: null, open: false, hover: null,
+  dur: '2h', view: 'system', orbitCfg: {}, planets: {}, coreInfo: {} };
+const store = { get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
+
+// ---------- starfield ----------
+function drawSky() {
+  const c = $('sky'), x = c.getContext('2d'), d = devicePixelRatio || 1, W = innerWidth, H = Math.max(innerHeight, document.body.scrollHeight);
+  c.width = W * d; c.height = innerHeight * d; x.setTransform(d, 0, 0, d, 0, 0);
+  const g = x.createRadialGradient(W * .5, innerHeight * .5, 40, W * .5, innerHeight * .5, W * .85);
+  g.addColorStop(0, '#121a2f'); g.addColorStop(.5, '#0a0f1d'); g.addColorStop(1, '#05070d'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 320; i++) { x.fillStyle = `rgba(220,230,255,${r() * .6 + .1})`; x.beginPath(); x.arc(r() * W, r() * innerHeight, r() * 1.2 + .2, 0, 7); x.fill(); }
+}
+drawSky(); addEventListener('resize', drawSky);
+
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600); }
+async function call(path, body) {
+  const r = await window.orrery.api(path, body);
+  if (r.error) { const e = new Error(r.error); e.data = r.data; throw e; }
+  return r.data;
+}
+
+// ---------- data ----------
+async function refresh() {
+  try {
+    const [agents, overview] = await Promise.all([call('/api/agents'), call('/api/overview')]);
+    state.agents = agents; state.overview = overview; state.orbitCfg = overview.orbit || {};
+    if (state.sel && !agents.find((a) => a.name === state.sel)) { state.sel = null; state.open = false; }
+    $('overlay').hidden = true;
+    renderSystem();
+    if (state.view !== 'system') await loadView(state.view);
+  } catch (e) {
+    showProblem(e.message);
+  }
+}
+async function loadView(v) {
+  try {
+    if (v === 'routines') { state.routines = await call('/api/routines'); renderRoutines(); }
+    if (v === 'handoffs') { state.handoffs = await call('/api/handoffs'); renderHandoffs(); }
+    if (v === 'health') {
+      const [h, p] = await Promise.all([call('/api/health'), call('/api/phone').catch(() => null)]);
+      state.health = h; state.phone = p; renderHealth();
+    }
+  } catch (e) { showProblem(e.message); }
+}
+async function showProblem(code) {
+  if (code === 'starting') return;
+  const info = await window.orrery.info();
+  $('core-dot').classList.remove('ok'); $('core-label').textContent = info.web ? 'Not connected' : 'Core not running';
+  if (info.web) { window.orrery.problem && window.orrery.problem(code); return; }
+  $('overlay').hidden = false;
+  const missing = code === 'core-missing';
+  $('ov-title').textContent = missing ? "Can't find the Orrery core" : 'The Orrery core stopped';
+  $('ov-body').textContent = missing
+    ? 'The app talks to your agents through the small Orrery core. Install it once, then press Try again:'
+    : `It didn't start or stopped answering (${code}). The details are in the log below. Try again, or reinstall:`;
+  $('ov-code').textContent = (info.platform === 'win32'
+    ? 'powershell -ExecutionPolicy Bypass -File scripts\\install.ps1'
+    : 'cd ~/Developer/Orrery && npm run install-app') + `\n\nLog: ${info.log}\nHermes home: ${info.hermes}`;
+}
+
+// ---------- system view ----------
+function ballStyle(i, extra) { const c = S.colors(i); return `background:radial-gradient(circle at 34% 30%,${c[0]},${c[1]} 45%,${c[2]});${extra || ''}`; }
+function renderSystem() {
+  const A = state.agents, o = state.overview || {}, info = state.coreInfo || {};
+  $('core-dot').classList.add('ok');
+  $('core-label').innerHTML = info.web ? `${info.core === 'demo' ? 'Demo' : 'Connected'}<br><button id="forget" style="color:var(--dim);padding:0;text-decoration:underline">switch</button>`
+    : `Core connected<br><span style="color:var(--dim)">${S.esc(info.core || '')} · v${S.esc(o.version || '')}</span>`;
+  $('n-agents').textContent = A.length || '';
+  $('n-routines').textContent = o.routines || '';
+  $('n-handoffs').textContent = o.handoffs_open || '';
+  const working = A.filter((a) => a.status.kind === 'task').length, custom = A.filter((a) => a.status.kind === 'custom').length;
+  $('sys-sub').textContent = `${A.length} agents in orbit · ${working} working`;
+  $('chips').innerHTML = (o.platforms || []).map((p) => `<span class="chip"><span class="d"></span>${S.esc(p[0].toUpperCase() + p.slice(1))}</span>`).join('');
+  $('st-agents').textContent = A.length;
+  $('st-working').textContent = working;
+  $('st-custom').textContent = custom;
+  const next = A.map((a) => a.next_routine).filter(Boolean).sort((a, b) => a.at.localeCompare(b.at))[0];
+  $('st-next').innerHTML = next ? `${new Date(next.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}<small>${S.esc(next.name)}</small>` : '—';
+  renderBanner(o);
+  $('roster').innerHTML = A.map((a, i) => {
+    const live = a.live && a.live.text && a.live.text !== a.status.text ? ` · <span style="color:var(--mint)">live: ${S.esc(a.live.text)}</span>` : '';
+    return `<button class="pill${a.name === state.sel ? ' sel' : ''}" data-agent="${S.esc(a.name)}"><span class="ball" style="${ballStyle(i)}"></span><span><div class="nm">${S.esc(a.title)}</div><div class="st"><b class="k-${a.status.kind}">${S.kindLabel(a.status.kind)}${a.status.kind === 'custom' && a.status.left ? ' · ' + a.status.left : ''}</b> · ${S.esc(a.status.text || 'nothing set')}${live}</div></span></button>`;
+  }).join('') || '<div class="empty">No agents found in your Hermes home.</div>';
+  A.forEach((a, i) => { if (!state.planets[a.name]) state.planets[a.name] = PL.make(a.name, S.colors(i), i); });
+  renderPanel();
+}
+
+function renderBanner(o) {
+  const b = $('banner');
+  let msg = '', btn = '';
+  if (o.legacy_live_status) {
+    msg = 'Discord is still showing the <b>older live-status plugin</b>, not Orrery. Hand control to Orrery to make your statuses here go live.';
+    btn = '<button class="go" id="takeover">Hand control to Orrery</button>';
+  } else if (!o.daemon) {
+    msg = 'Orrery\'s status service isn\'t running, so changes here won\'t reach Discord or Telegram yet.';
+    btn = '<button class="go" id="takeover">Start it</button>';
+  } else if (o.daemon_problem) {
+    msg = `Orrery's status service can't reach a platform: <b>${S.esc(o.daemon_problem)}</b>. It keeps retrying.`;
+    btn = '<button class="go" id="takeover">Repair</button>';
+  }
+  if (state.coreInfo.web) btn = '';
+  b.hidden = !msg;
+  if (msg) b.innerHTML = `<div class="msg">${msg}</div>${btn}`;
+}
+
+function renderPanel() {
+  const i = state.agents.findIndex((a) => a.name === state.sel), a = state.agents[i];
+  const open = !!(a && state.open);
+  $('rp').classList.toggle('open', open); $('rp').setAttribute('aria-hidden', String(!open));
+  $('hint').style.opacity = state.sel ? 0 : 1;
+  if (!a) return;
+  $('rp-ball').setAttribute('style', ballStyle(i, 'box-shadow:0 0 24px rgba(143,184,255,.25)'));
+  $('rp-name').textContent = a.title;
+  $('rp-sub').textContent = a.platforms.map((p) => p[0].toUpperCase() + p.slice(1)).join(', ') || 'no platforms';
+  const lv = a.live;
+  $('rp-live').innerHTML = lv
+    ? `Live now${lv.source === 'live-status' ? ' <span class="warn">(old live-status plugin)</span>' : ''}: <b>${S.esc(lv.text || '—')}</b>${lv.text !== a.status.text ? `<br>Orrery will show: ${S.esc(a.status.text || '—')}` : ''}`
+    : `Orrery shows: <b>${S.esc(a.status.text || '—')}</b> <span class="warn">(not live on the platforms yet)</span>`;
+  if (document.activeElement !== $('rp-rotate')) $('rp-rotate').value = a.rotate_minutes || 20;
+  const t = $('rp-timeline');
+  if (a.status.kind === 'custom' && a.status.until) {
+    t.hidden = false;
+    const end = new Date(a.status.until).getTime(), start = a.status.set_at ? new Date(a.status.set_at).getTime() : end - 3600e3;
+    const f = Math.max(0, Math.min(1, (Date.now() - start) / Math.max(1, end - start)));
+    $('tl-fill').style.width = (f * 100) + '%'; $('tl-knob').style.left = (f * 100) + '%';
+    $('tl-a').textContent = `${a.status.left} left`;
+    $('tl-b').textContent = `${new Date(a.status.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} → defaults`;
+  } else t.hidden = true;
+  $('rp-defs').innerHTML = a.defaults.map((d, k) => `<div class="drow"><span class="txt">${S.esc(d)}</span>${d === a.status.next_default ? '<span class="now">next</span>' : ''}<button data-up="${k}" title="Move up">↑</button><button data-down="${k}" title="Move down">↓</button><button data-del="${k}" title="Remove">×</button></div>`).join('') || '<div class="drow" style="color:var(--dim)">No defaults yet. Add one below.</div>';
+  $('rp-where').innerHTML = a.platforms.map((p) => { const w = S.WHERE[p] || [p, 'no', 'no status']; return `<span>${w[0]}</span><span class="${w[1]}">${w[2]}</span>`; }).join('') || '<span class="no">No platforms connected</span><span></span>';
+}
+
+// ---------- orbit (canvas) ----------
+let TILT = 0.5; const RINGS = [0.36, 0.66, 0.97], SPEED = [0.00016, 0.0001, 0.000065];
+const cv = $('orbit'), cx2 = cv.getContext('2d');
+let hits = [], shift = 0, t0 = performance.now();
+
+function geometry() {
+  const W = cv.clientWidth, H = cv.clientHeight, mobile = innerWidth <= 760;
+  TILT = mobile ? 0.64 : 0.5;
+  const want = state.open && !mobile ? -Math.min(parseInt(getComputedStyle(document.documentElement).getPropertyValue('--drawer')) / 2, W * .25) : 0;
+  shift += (want - shift) * .12;
+  const rx = Math.min(W * .45, (H * .44) / TILT), cx = W / 2 + shift, cy = H / 2;
+  return { W, H, cx, cy, rx, mobile };
+}
+
+function frame(now) {
+  if (state.view === 'system' && cv.clientWidth) drawOrbit(now - t0);
+  requestAnimationFrame(frame);
+}
+
+function ringLabel(ctx, txt, x, y) { ctx.fillStyle = 'rgba(139,146,168,.55)'; ctx.font = '600 9.5px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(txt.split('').join(String.fromCharCode(8202)), x, y); }
+
+function drawOrbit(t) {
+  const d = devicePixelRatio || 1, g = geometry(), { W, H, cx, cy, rx } = g, ctx = cx2;
+  if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
+  ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, W, H);
+  const A = state.agents, n = A.length;
+  // nebula glow behind the system
+  const neb = ctx.createRadialGradient(cx, cy, 0, cx, cy, rx * 1.1);
+  neb.addColorStop(0, 'rgba(120,110,200,.10)'); neb.addColorStop(.5, 'rgba(60,90,170,.05)'); neb.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = neb; ctx.fillRect(0, 0, W, H);
+  // orbit rings
+  const labels = ['CORE', 'SPECIALISTS', 'WATCH & GUESTS'];
+  RINGS.forEach((rr, i) => {
+    const a = rx * rr, b = a * TILT;
+    const lg = ctx.createLinearGradient(cx - a, 0, cx + a, 0);
+    lg.addColorStop(0, 'rgba(160,180,235,.06)'); lg.addColorStop(.5, 'rgba(190,205,245,.30)'); lg.addColorStop(1, 'rgba(160,180,235,.06)');
+    ctx.strokeStyle = lg; ctx.lineWidth = 1.2; ctx.setLineDash(i === 1 ? [2, 6] : []);
+    ctx.beginPath(); ctx.ellipse(cx, cy, a, b, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    for (let k = 0; k < 36; k++) {        // slow-moving tick marks give the rings depth
+      const ang = k / 36 * Math.PI * 2 + t * SPEED[i] * .35, px = cx + a * Math.cos(ang), py = cy + b * Math.sin(ang);
+      ctx.fillStyle = `rgba(200,212,250,${.08 + .18 * (Math.sin(ang) + 1) / 2})`; ctx.beginPath(); ctx.arc(px, py, .9, 0, 7); ctx.fill();
+    }
+    if (!g.mobile || i === 2) ringLabel(ctx, labels[i], cx, cy - b - 8);
+  });
+  // positions
+  const rings = A.map((a, i) => S.ringFor(i, n, state.orbitCfg, a.name));
+  const base = g.mobile ? Math.max(9, rx * .055) : Math.max(14, Math.min(40, rx * .06));
+  const P = A.map((a, i) => {
+    const ring = rings[i], R = RINGS[ring] * rx;
+    const mates = rings.map((r, j) => (r === ring ? j : -1)).filter((j) => j >= 0), k = mates.indexOf(i);
+    const speed = SPEED[ring] * (a.status.kind === 'task' ? 1.8 : 1);
+    const ang = (k / mates.length) * Math.PI * 2 + ring * 1.1 + t * speed;
+    const x = cx + R * Math.cos(ang), y = cy + R * TILT * Math.sin(ang);
+    const depth = (Math.sin(ang) + 1) / 2;                      // 0 = far, 1 = near
+    const r = base * (0.72 + 0.42 * depth) * (ring === 0 ? 1.12 : ring === 2 ? .9 : 1) * (a.name === state.sel ? 1.12 : 1);
+    return { a, i, R, ang, x, y, r, depth, speed };
+  });
+  const sunR = Math.max(20, Math.min(52, rx * .075));
+  hits = [];
+  const drawOne = (q) => {
+    const { a, i, R, ang, x, y, r } = q, p = state.planets[a.name]; if (!p) return;
+    const sel = a.name === state.sel, hov = a.name === state.hover, work = a.status.kind === 'task', custom = a.status.kind === 'custom';
+    const col = S.colors(i)[1];
+    // comet-like trail along the orbit
+    for (let k = 1; k <= 26; k++) {
+      const aa = ang - k * .018 * (work ? 1.6 : 1);
+      ctx.strokeStyle = col; ctx.globalAlpha = (1 - k / 26) * (work ? .5 : .22); ctx.lineWidth = r * .18 * (1 - k / 30);
+      ctx.beginPath(); ctx.moveTo(cx + R * Math.cos(aa + .018), cy + R * TILT * Math.sin(aa + .018)); ctx.lineTo(cx + R * Math.cos(aa), cy + R * TILT * Math.sin(aa)); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    let lx = cx - x, ly = cy - y; const ll = Math.hypot(lx, ly) || 1; lx /= ll; ly /= ll;
+    if (work) { const k = (t / 45) % 14; ctx.strokeStyle = col; ctx.globalAlpha = (1 - k / 14) * .7; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, r * 1.35 + k * 1.6, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+    PL.moons(ctx, p, x, y, r, t, false, lx, ly);
+    PL.draw(ctx, p, x, y, r, t, lx, ly);
+    PL.moons(ctx, p, x, y, r, t, true, lx, ly);
+    if (custom && a.status.until) {
+      const rr = r * 1.42 + 4, total = new Date(a.status.until) - new Date(a.status.set_at || Date.now() - 3600e3);
+      const f = Math.max(0.02, Math.min(1, (new Date(a.status.until) - Date.now()) / (total || 1)));
+      ctx.lineCap = 'round'; ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(243,217,164,.16)'; ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.stroke();
+      ctx.strokeStyle = '#f3d9a4'; ctx.beginPath(); ctx.arc(x, y, rr, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); ctx.stroke(); ctx.lineCap = 'butt';
+    }
+    if (sel || hov) { ctx.strokeStyle = sel ? 'rgba(243,217,164,.9)' : 'rgba(243,217,164,.45)'; ctx.lineWidth = 1.4; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.arc(x, y, r * 1.42 + (custom ? 10 : 4), t / 900, t / 900 + Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+    // labels
+    ctx.textAlign = 'center'; ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 6;
+    ctx.font = `${sel ? 700 : 600} ${Math.round((g.mobile ? 9.5 : 11) + q.depth * (g.mobile ? 1.5 : 2.5))}px Inter, sans-serif`;
+    ctx.fillStyle = sel ? '#f3d9a4' : `rgba(236,232,222,${.7 + q.depth * .3})`;
+    const ly0 = y + Math.max(r * (p.ringed ? 1.15 : 1), custom ? r * 1.42 + 6 : 0, (sel || hov) ? r * 1.42 + 6 : 0) + 15;
+    ctx.fillText(a.title, x, ly0);
+    if ((work || custom) && !g.mobile) { ctx.font = '600 9.5px Inter, sans-serif'; ctx.fillStyle = work ? '#8fb8ff' : '#d9b26f'; ctx.fillText(work ? 'WORKING' : `CUSTOM · ${a.status.left || ''}`, x, ly0 + 13); }
+    ctx.shadowBlur = 0;
+    hits.push({ name: a.name, x, y, r: Math.max(r * 1.5, 22) });
+  };
+  P.filter((q) => q.y < cy).sort((a, b) => a.y - b.y).forEach(drawOne);
+  // the sun (you)
+  const pulse = 1 + Math.sin(t / 1400) * .04;
+  const cor = ctx.createRadialGradient(cx, cy, sunR * .5, cx, cy, sunR * 4.2 * pulse);
+  cor.addColorStop(0, 'rgba(255,226,160,.55)'); cor.addColorStop(.25, 'rgba(255,200,120,.18)'); cor.addColorStop(1, 'rgba(255,190,110,0)');
+  ctx.fillStyle = cor; ctx.beginPath(); ctx.arc(cx, cy, sunR * 4.2 * pulse, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(t / 16000);
+  for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, l = k % 2 ? 1.55 : 1.9; ctx.strokeStyle = 'rgba(255,222,160,.22)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(Math.cos(a) * sunR * 1.25, Math.sin(a) * sunR * 1.25); ctx.lineTo(Math.cos(a) * sunR * l, Math.sin(a) * sunR * l); ctx.stroke(); }
+  ctx.restore(); ctx.lineCap = 'butt';
+  const sg = ctx.createRadialGradient(cx - sunR * .25, cy - sunR * .3, sunR * .1, cx, cy, sunR);
+  sg.addColorStop(0, '#fffaf0'); sg.addColorStop(.35, '#fbe6b8'); sg.addColorStop(.75, '#e9c27c'); sg.addColorStop(1, '#b8873f');
+  ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(cx, cy, sunR, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(139,146,168,.9)'; ctx.font = '600 10px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Y O U', cx, cy + sunR * 1.9 + 14);
+  P.filter((q) => q.y >= cy).sort((a, b) => a.y - b.y).forEach(drawOne);
+  hits.reverse();                         // front-most first for clicks
+  // callout for the hovered (or selected, when the drawer is closed) planet
+  const show = state.hover || (!state.open && state.sel), q = P.find((p) => p.a.name === show), c = $('callout');
+  if (q && !g.mobile) {
+    const a = q.a; c.hidden = false;
+    const html = `<div class="t"><span class="ball" style="width:12px;height:12px;${ballStyle(q.i)}"></span>${S.esc(a.title)} <small>${a.platforms.map((p) => S.SHORT[p] || p).join(' ')}</small></div><div class="s">${S.esc(a.status.text || 'No status')}</div><div class="m"><span class="k-${a.status.kind}">${S.kindLabel(a.status.kind)}${a.status.left ? ' · ' + a.status.left + ' left' : ''}</span><span>${a.next_routine ? '◷ ' + S.esc(a.next_routine.name) : ''}</span></div>`;
+    if (c.dataset.html !== html) { c.innerHTML = html; c.dataset.html = html; }
+    const left = q.x + q.r * 1.6 + 250 < W ? q.x + q.r * 1.6 + 8 : q.x - q.r * 1.6 - 248;
+    c.style.left = Math.max(8, left) + 'px'; c.style.top = Math.max(8, Math.min(H - 110, q.y - 40)) + 'px';
+  } else c.hidden = true;
+}
+
+function hitTest(e) {
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const h = hits.find((p) => Math.hypot(p.x - x, p.y - y) <= p.r);
+  return h ? h.name : null;
+}
+cv.addEventListener('mousemove', (e) => { const h = hitTest(e); state.hover = h; cv.style.cursor = h ? 'pointer' : 'default'; });
+cv.addEventListener('mouseleave', () => { state.hover = null; });
+cv.addEventListener('click', (e) => { const h = hitTest(e); if (h) select(h); else closePanel(); });
+
+// ---------- other views ----------
+function fmt(iso) { return iso ? new Date(iso).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '—'; }
+function renderRoutines() {
+  const R = state.routines;
+  $('routines').innerHTML = '<tr><th>Next</th><th>Agent</th><th>Routine</th><th>Schedule</th><th>Last</th><th>Delivers to</th></tr>' +
+    (R.map((r) => `<tr><td>${r.enabled ? fmt(r.next_run) : '<span class="no">paused</span>'}</td><td>${S.esc(r.agent)}</td><td>${S.esc(r.name)}${r.gated ? ' <span class="no">(gated)</span>' : ''}</td><td style="font-family:JetBrains Mono,monospace;font-size:12px">${S.esc(r.schedule)}</td><td class="${r.last_status === 'ok' ? 'ok' : 'pa'}">${S.esc(r.last_status || '—')}</td><td>${S.esc(r.deliver)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No routines found.</td></tr>');
+}
+function renderHandoffs() {
+  const cols = { open: [], done: [], declined: [] };
+  state.handoffs.forEach((h) => (cols[h.status] || cols.open).push(h));
+  $('handoffs').innerHTML = Object.entries(cols).map(([k, v]) => `<div class="col"><h3>${k} · ${v.length}</h3>${v.map((h) => `<div class="card2"><div>${S.esc(h.title)}</div><div class="who">${S.esc(h.sender)} → ${S.esc(h.receiver)}${h.created ? ' · ' + S.esc(h.created) : ''}</div></div>`).join('') || '<div class="empty">None</div>'}</div>`).join('');
+}
+function renderHealth() {
+  const bad = state.health.filter((c) => c.ok === false).length;
+  $('n-health').textContent = bad || '';
+  $('health').innerHTML = state.health.map((c) => `<div class="check"><span class="${c.ok ? 'ok' : c.ok === false ? 'pa' : 'no'}">${c.ok ? '✓' : c.ok === false ? '✗' : '○'}</span><span>${S.esc(c.name)}</span><span class="d2">${S.esc(c.detail)}</span></div>`).join('');
+  const ph = state.phone, box = $('phone');
+  if (!ph || state.coreInfo.web) { box.hidden = true; return; }
+  box.hidden = false;
+  const web = 'https://apojidelegraphics.github.io/Orrery/app/';
+  if (ph.url) {
+    const link = `${web}#server=${encodeURIComponent(ph.url)}&token=${encodeURIComponent(ph.token)}`;
+    box.innerHTML = `<h3>Use Orrery on your phone</h3>Open this link on your phone (it carries your private key, so only send it to yourself):<br><code>${S.esc(web)}#server=…</code><br><button class="b b1" id="copy-phone" data-link="${S.esc(link)}">Copy phone link</button>
+      <div style="margin-top:10px">Your phone reaches this Mac through Tailscale at <code>${S.esc(ph.url)}</code>${ph.serving ? '' : ` (not shared yet: run <code>tailscale serve --bg ${ph.port}</code>)`}.</div>`;
+  } else {
+    box.innerHTML = `<h3>Use Orrery on your phone</h3>The phone app at <code>${S.esc(web)}</code> connects to this computer privately through <b>Tailscale</b>.
+      <ol style="margin:8px 0 0;padding-left:18px"><li>Install Tailscale on this computer and your phone, signed in to the same account.</li><li>Run <code>tailscale serve --bg ${ph.port}</code></li><li>Come back here and copy your phone link.</li></ol>
+      ${ph.daemon_api ? '' : '<div class="pa" style="margin-top:8px">The status service isn\'t running yet, so there\'s nothing for the phone to connect to. Use “Hand control to Orrery” on the System page first.</div>'}`;
+  }
+}
+
+// ---------- take over from live-status ----------
+function modal(title, body, yes) {
+  return new Promise((resolve) => {
+    $('md-title').textContent = title; $('md-body').innerHTML = body; $('modal').hidden = false;
+    $('md-yes').textContent = yes || 'Continue'; $('md-no').hidden = !yes; $('md-yes').disabled = false;
+    const done = (v) => { $('modal').hidden = true; $('md-yes').onclick = $('md-no').onclick = null; resolve(v); };
+    $('md-yes').onclick = () => done(true); $('md-no').onclick = () => done(false);
+  });
+}
+async function takeOver() {
+  const ok = await modal('Hand control to Orrery?', `<p>This will:</p><ul><li>switch off the older <b>live-status</b> plugin in each agent,</li><li>start Orrery's status service in the background (it starts again at log-in),</li><li>restart your agents with <code>hermes gateway restart</code> so they pick it up.</li></ul><p>Your statuses and default lines are kept. You can undo it any time with <code>orrery setup --remove</code>.</p>`, 'Hand control to Orrery');
+  if (!ok) return;
+  toast('Setting up… this can take a minute');
+  try {
+    const r = await call('/api/setup', { replace_live_status: true, restart: true });
+    await modal('Done', `<ul>${r.lines.map((l) => `<li>${S.esc(l)}</li>`).join('')}</ul><p>Statuses update on Discord within a minute.</p>`);
+  } catch (e) {
+    const lines = (e.data && e.data.lines) || [];
+    await modal('Setup didn\'t finish', `<p>${S.esc(e.message)}</p><ul>${lines.map((l) => `<li>${S.esc(l)}</li>`).join('')}</ul>`);
+  }
+  refresh();
+}
+
+// ---------- actions ----------
+function select(name) { state.sel = name; state.open = true; renderSystem(); }
+function closePanel() { state.open = false; renderPanel(); }
+function current() { return state.agents.find((a) => a.name === state.sel); }
+async function saveDefaults(list) { const a = current(); await call('/api/defaults', { agent: a.name, defaults: list }); await refresh(); }
+function setRail(mini) { $('app').classList.toggle('mini', mini); store.set('orrery.rail', mini ? 'mini' : 'full'); }
+setRail(store.get('orrery.rail') === 'mini');
+
+document.addEventListener('click', async (e) => {
+  const nav = e.target.closest('.nav');
+  if (nav) {
+    document.querySelectorAll('.nav').forEach((n) => n.classList.toggle('on', n === nav));
+    state.view = nav.dataset.view;
+    document.querySelectorAll('.view').forEach((v) => v.classList.toggle('on', v.id === 'view-' + state.view));
+    if (state.view !== 'system') closePanel();
+    loadView(state.view);
+    return;
+  }
+  if (e.target.closest('#collapse')) return setRail(!$('app').classList.contains('mini'));
+  if (e.target.closest('#rp-close')) return closePanel();
+  if (e.target.closest('#takeover')) return takeOver();
+  if (e.target.closest('#forget')) return window.orrery.forget && window.orrery.forget();
+  const cp = e.target.closest('#copy-phone');
+  if (cp) { try { await navigator.clipboard.writeText(cp.dataset.link); toast('Phone link copied. Send it to yourself and open it on your phone.'); } catch (_) { toast('Couldn\'t copy'); } return; }
+  const row = e.target.closest('[data-agent]'); if (row) return select(row.dataset.agent);
+  const dur = e.target.closest('[data-dur]');
+  if (dur) { document.querySelectorAll('#durs button').forEach((b) => b.classList.toggle('on', b === dur)); state.dur = dur.dataset.dur; return; }
+  const pre = e.target.closest('[data-preset]'); if (pre) { $('rp-text').value = pre.dataset.preset; $('rp-count').textContent = `${$('rp-text').value.length} / 128`; return; }
+  if (e.target.closest('#ov-retry')) { const r = await window.orrery.retry(); state.coreInfo = await window.orrery.info(); if (!r.error) refresh(); else showProblem(r.error); return; }
+  if (e.target.closest('#ov-docs')) { window.orrery.open('https://github.com/apojidelegraphics/Orrery#install'); return; }
+  const a = current(); if (!a) return;
+  try {
+    if (e.target.closest('#rp-set')) {
+      const text = $('rp-text').value.trim(); if (!text) return toast('Type a status first');
+      await call('/api/status', { agent: a.name, text, for: state.dur }); $('rp-text').value = ''; $('rp-count').textContent = '0 / 128';
+      toast(`${a.title}: status set${state.dur ? ' for ' + state.dur : ''}`); await refresh();
+    } else if (e.target.closest('#rp-clear')) {
+      await call('/api/clear', { agent: a.name }); toast('Custom status cleared'); await refresh();
+    } else if (e.target.dataset.del !== undefined) {
+      const l = a.defaults.slice(); l.splice(+e.target.dataset.del, 1); await saveDefaults(l);
+    } else if (e.target.dataset.up !== undefined) {
+      const k = +e.target.dataset.up; if (k > 0) { const l = a.defaults.slice(); [l[k - 1], l[k]] = [l[k], l[k - 1]]; await saveDefaults(l); }
+    } else if (e.target.dataset.down !== undefined) {
+      const k = +e.target.dataset.down; if (k < a.defaults.length - 1) { const l = a.defaults.slice(); [l[k + 1], l[k]] = [l[k], l[k + 1]]; await saveDefaults(l); }
+    }
+  } catch (err) { toast('Error: ' + err.message); }
+});
+$('rp-text').addEventListener('input', () => { $('rp-count').textContent = `${$('rp-text').value.length} / 128`; });
+$('rp-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('rp-set').click(); });
+$('rp-add').addEventListener('keydown', async (e) => {
+  if (e.key !== 'Enter' || !e.target.value.trim()) return;
+  const a = current(); if (!a) return;
+  try { await saveDefaults(a.defaults.concat(e.target.value.trim())); e.target.value = ''; } catch (err) { toast('Error: ' + err.message); }
+});
+$('rp-rotate').addEventListener('change', async (e) => {
+  const a = current(); const m = parseInt(e.target.value, 10); if (!a || !(m >= 1)) return;
+  try { await call('/api/rotate', { agent: a.name, minutes: m }); toast(`${a.title}: defaults rotate every ${m} min`); await refresh(); } catch (err) { toast('Error: ' + err.message); }
+});
+addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') { e.preventDefault(); return setRail(!$('app').classList.contains('mini')); }
+  if (e.key === 'Escape') { if (!$('modal').hidden) return; return closePanel(); }
+  if (document.activeElement && /INPUT/.test(document.activeElement.tagName)) return;
+  if (!state.agents.length || state.view !== 'system') return;
+  const i = Math.max(0, state.agents.findIndex((a) => a.name === state.sel));
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') select(state.agents[(i + 1) % state.agents.length].name);
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') select(state.agents[(i - 1 + state.agents.length) % state.agents.length].name);
+});
+
+// ---------- start ----------
+async function boot() {
+  state.coreInfo = await window.orrery.info();
+  if (state.coreInfo.core) { await refresh(); } else if (state.coreInfo.error) { showProblem(state.coreInfo.error); }
+}
+window.orrery.onReady(boot);
+boot();
+setInterval(() => { if (state.coreInfo.core) refresh(); }, 5000);
+requestAnimationFrame(frame);

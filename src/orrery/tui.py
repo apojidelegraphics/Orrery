@@ -98,7 +98,8 @@ class Orbit(Widget, can_focus=True):
             frac = rings[ring][0]
             rx, ry = R * frac * 1.15, R * frac * 0.5
             speed = (0.05, 0.03, 0.018)[ring] * (1.8 if st and st.kind == "task" else 1)
-            base = (i * 2.399) % (2 * math.pi)          # golden-angle spread
+            mates = [j for j, b in enumerate(self.agents) if self.ring_of(b.name, j, n) == ring]
+            base = (mates.index(i) / len(mates)) * 2 * math.pi + ring * 1.1   # spread evenly around the ring
             ang = base + self.tick * speed
             x, y = round(cx + rx * math.cos(ang)), round(cy + ry * math.sin(ang))
             col = color_for(i)
@@ -266,8 +267,14 @@ class OrreryApp(App):
         for p in plats:
             t.append("● ", MINT)
             t.append(p.capitalize() + "  ")
-        t.append("   daemon ", MUTE)
-        t.append("running" if b and b["alive"] else "off", MINT if b and b["alive"] else AMBER)
+        from .live import legacy_active
+        t.append("   statuses: ", MUTE)
+        if b and b["alive"]:
+            t.append("Orrery", MINT)
+        elif legacy_active():
+            t.append("old live-status plugin (run orrery setup --replace-live-status)", AMBER)
+        else:
+            t.append("not synced (daemon off)", AMBER)
         t.append(f"   {len(self.agents)} agents", MUTE)
         self.query_one("#top", Static).update(t)
 
@@ -290,6 +297,12 @@ class OrreryApp(App):
             t.append("\n── Selected ─────────────────────────\n", DIM)
             t.append(a.title, f"bold {GOLD}")
             t.append("  " + " ".join(SHORT.get(p, p) for p in a.platforms) + "\n", MUTE)
+            from .live import shown
+            lv = shown(a.name)
+            if lv and lv["text"] != st.text:
+                t.append("live now: ", MUTE)
+                t.append(lv["text"] + "\n", MINT)
+                t.append("orrery:   ", MUTE)
             t.append(st.text or "(no status)")
             t.append("\n")
             if st.kind == "custom":

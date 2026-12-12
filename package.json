@@ -1,0 +1,88 @@
+{
+  "name": "orrery-desktop",
+  "productName": "Orrery",
+  "version": "0.3.0",
+  "description": "Orrery desktop app: every Hermes agent, in orbit. By Apoji Delegraphics.",
+  "author": "Apoji Delegraphics",
+  "license": "MIT",
+  "homepage": "https://apojidelegraphics.github.io/Orrery",
+  "main": "main.js",
+  "scripts": {
+    "start": "node scripts/build-web.js && electron .",
+    "test": "node test/app.test.js",
+    "core": "node scripts/build-core.js",
+    "dist": "npm run core && electron-builder --publish never",
+    "install-app": "sh scripts/install-mac.sh",
+    "web": "node scripts/build-web.js"
+  },
+  "devDependencies": {
+    "electron": "45.3.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.apojidelegraphics.orrery",
+    "productName": "Orrery",
+    "copyright": "© 2026 Apoji Delegraphics. MIT License.",
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**",
+      "assets/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "bin/",
+        "to": "bin/",
+        "filter": [
+          "orrery",
+          "orrery.exe"
+        ]
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "icon": "assets/icon.png",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "Orrery-${version}-mac-${arch}.${ext}"
+    },
+    "dmg": {
+      "title": "Orrery ${version}"
+    },
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Orrery-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "icon": "assets/icon.png",
+      "category": "Development",
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "artifactName": "Orrery-${version}-linux-${arch}.${ext}",
+      "maintainer": "Apoji Delegraphics"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/apojidelegraphics/Orrery.git"
+  }
+}

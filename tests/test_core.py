@@ -97,7 +97,7 @@ def test_plugin_writes_what_core_reads(hermes, monkeypatch):
     ctx = Ctx(); m.register(ctx)
     ctx.hooks["pre_tool_call"](tool_name="web_search", args={})
     assert store.resolve("juniper").text == "Searching the web"
-    assert json.loads(ctx.tools["set_status"]({"text": "Reviewing PR #42"}))["ok"]
+    assert json.loads(ctx.tools["orrery_status"]({"text": "Reviewing PR #42"}))["ok"]
     ctx.hooks["pre_tool_call"](tool_name="terminal")            # agent's own status wins
     assert store.resolve("juniper").text == "Reviewing PR #42"
     ctx.hooks["on_session_end"]()

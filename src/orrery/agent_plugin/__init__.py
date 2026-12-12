@@ -1,6 +1,6 @@
 """orrery-agent: the agent side of Orrery.
 
-- `set_status` tool: the agent says what it's working on ("Reviewing PR #42").
+- `orrery_status` tool: the agent says what it's working on ("Reviewing PR #42").
 - While the agent uses tools, a short automatic task is shown ("Searching the web").
 - When the run ends, the task clears and Orrery falls back to the custom status or defaults.
 
@@ -65,8 +65,8 @@ def register(ctx):
         return json.dumps({"ok": True, "status": text[:128]})
 
     ctx.register_tool(
-        "set_status", "orrery",
-        {"name": "set_status",
+        "orrery_status", "orrery",
+        {"name": "orrery_status",
          "description": "Show what you're working on right now as your live status (Discord/Telegram). "
                         "Keep it short, like 'Reviewing the release notes'. Call with clear=true when done.",
          "parameters": {"type": "object",
@@ -77,7 +77,7 @@ def register(ctx):
 
     def on_tool(**kw):
         name = kw.get("tool_name") or kw.get("name") or kw.get("tool") or ""
-        if name == "set_status":
+        if name == "orrery_status":
             return None
         text = FRIENDLY.get(name)
         if not text:

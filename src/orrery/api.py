@@ -29,17 +29,61 @@ def token() -> str:
 
 
 def _agents_payload():
+    from .live import shown
     rs = routines()
+    cfg = store.load()
     out = []
     for a in discover():
         st = store.resolve(a.name)
+        lv = shown(a.name)
         nxt = next((r for r in rs if r.agent == a.name and r.enabled and r.next_run), None)
         out.append({"name": a.name, "title": a.title, "platforms": a.platforms,
                     "status": {"kind": st.kind, "text": st.text, "until": st.until.isoformat() if st.until else None,
-                               "left": human_left(st.until) if st.until else None, "next_default": st.next_default},
+                               "left": human_left(st.until) if st.until else None, "next_default": st.next_default,
+                               "set_at": ((cfg["agents"].get(a.name) or {}).get("custom") or {}).get("set_at") if st.kind == "custom" else None},
+                    "live": lv,
+                    "rotate_minutes": st.rotate_minutes,
                     "defaults": store.defaults(a.name),
                     "next_routine": {"name": nxt.name, "at": nxt.next_run.isoformat()} if nxt else None})
     return out
+
+
+# The phone/web app on GitHub Pages. It still needs your token for every request.
+DEFAULT_ORIGINS = ("https://apojidelegraphics.github.io",)
+API_PORT = 9230
+
+
+def _tailscale():
+    from .util import find_exe
+    exe = find_exe("tailscale")
+    mac = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
+    if not exe and os.path.exists(mac):
+        exe = mac
+    return exe
+
+
+def _phone_info() -> dict:
+    """How the phone app can reach this computer: the fixed API port and, if Tailscale is set up, its HTTPS address."""
+    import socket
+    import subprocess
+    port = int(config().get("api_port") or API_PORT)
+    with socket.socket() as s:
+        s.settimeout(0.3)
+        up = s.connect_ex(("127.0.0.1", port)) == 0
+    info = {"port": port, "daemon_api": up, "url": None, "serving": False, "token": token()}
+    exe = _tailscale()
+    if not exe:
+        return info
+    try:
+        st = json.loads(subprocess.run([exe, "status", "--json"], capture_output=True, text=True, timeout=8).stdout or "{}")
+        dns = ((st.get("Self") or {}).get("DNSName") or "").rstrip(".")
+        if dns:
+            info["url"] = f"https://{dns}"
+            sv = subprocess.run([exe, "serve", "status", "--json"], capture_output=True, text=True, timeout=8).stdout or ""
+            info["serving"] = f"127.0.0.1:{port}" in sv or f"localhost:{port}" in sv
+    except Exception:
+        pass
+    return info
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -49,7 +93,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _origin_ok(self) -> str:
-        allowed = set(config().get("allowed_origins", []))
+        allowed = set(config().get("allowed_origins", [])) | set(DEFAULT_ORIGINS)
         o = self.headers.get("Origin", "")
         return o if o in allowed else ""
 
@@ -72,6 +116,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", o)
             self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
             self.send_header("Access-Control-Allow-Methods", "GET, POST")
+            if self.headers.get("Access-Control-Request-Private-Network"):
+                self.send_header("Access-Control-Allow-Private-Network", "true")
+            self.send_header("Access-Control-Max-Age", "600")
         self.end_headers()
 
     def _authed(self) -> bool:
@@ -96,6 +143,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, [asdict(c) for c in health()])
         if path == "/api/version":
             return self._send(200, {"version": __version__})
+        if path == "/api/phone":
+            return self._send(200, _phone_info())
+        if path == "/api/overview":
+            from .daemon import heartbeat
+            from .live import daemon_problem, legacy_active
+            b = heartbeat()
+            plats = sorted({p for a in discover() for p in a.platforms})
+            return self._send(200, {"version": __version__, "platforms": plats,
+                                    "daemon": bool(b and b.get("alive")), "daemon_problem": daemon_problem(),
+                                    "legacy_live_status": legacy_active(),
+                                    "routines": len(routines()), "handoffs_open": sum(1 for h in handoffs() if h.status == "open"),
+                                    "orbit": config().get("orbit") or {}})
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
@@ -106,10 +165,26 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(min(n, 65536)) or b"{}")
         except json.JSONDecodeError:
             return self._send(400, {"error": "bad json"})
+        path = urlparse(self.path).path
+        if path == "/api/setup":
+            from . import setup as _setup
+            lines: list = []
+            try:
+                _setup.run(replace_live_status=bool(body.get("replace_live_status", True)), service=True,
+                           restart=bool(body.get("restart", True)), say=lines.append)
+            except Exception as e:  # report, never crash the API
+                lines.append(f"Setup stopped: {type(e).__name__}")
+                return self._send(500, {"error": "setup failed", "lines": lines})
+            return self._send(200, {"ok": True, "lines": lines})
+        if path == "/api/rotate":
+            try:
+                store.set_rotate(int(body.get("minutes", 0)), body.get("agent") or None)
+            except (TypeError, ValueError) as e:
+                return self._send(400, {"error": str(e)})
+            return self._send(200, {"ok": True})
         a = find(str(body.get("agent", "")))
         if not a:
             return self._send(404, {"error": "no such agent"})
-        path = urlparse(self.path).path
         try:
             if path == "/api/status":
                 c = store.set_custom(a.name, body.get("text", ""), parse_until(body.get("for")))
@@ -128,10 +203,23 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
 
+def serve_background(port: int = API_PORT):
+    """Start the API in a thread (the status daemon does this so the phone app has a fixed address).
+    Returns the server, or None if the port is taken (another Orrery already serves it)."""
+    import threading
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    except OSError:
+        return None
+    token()
+    threading.Thread(target=srv.serve_forever, name="orrery-api", daemon=True).start()
+    return srv
+
+
 def serve(host: str = "127.0.0.1", port: int = 9230) -> None:
     tok = token()
     srv = ThreadingHTTPServer((host, port), Handler)
-    print(f"Orrery API on http://{host}:{port}  (token in {orrery_home() / 'token'})")
+    print(f"Orrery API on http://{host}:{srv.server_address[1]}  (token in {orrery_home() / 'token'})", flush=True)
     if host not in ("127.0.0.1", "localhost", "::1"):
         print("Warning: listening beyond this computer. Prefer `tailscale serve` in front of 127.0.0.1.")
     del tok
