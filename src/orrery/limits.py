@@ -1,5 +1,8 @@
-"""Plan limits from your model provider (e.g. Nous Portal: today / this week / this month),
-read with Hermes' own `hermes usage --json`. Orrery never sees or stores your login."""
+"""Plan limits from your model provider (e.g. Nous Portal: today / this week / this month).
+
+Asked through Hermes' own code, in Hermes' own Python, with the sign-in Hermes already has:
+first the Nous Portal account view (what `/usage` shows in a chat), then `hermes usage --json`
+for other providers. Orrery never sees or stores your login."""
 from __future__ import annotations
 
 import json
@@ -26,6 +29,69 @@ def _run(exe: str, provider: Optional[str]) -> Optional[dict]:
         return {"error": "couldn't read hermes usage output"}
 
 
+NOUS_SNIPPET = r"""
+import json
+out = {}
+try:
+    from agent.account_usage_nous import _fetch_portal_account, build_nous_credits_snapshot
+    info, err = None, None
+    for stored in (True, False):
+        try:
+            info = _fetch_portal_account(20, stored_token_only=stored)
+            if info is not None and getattr(info, "logged_in", False):
+                break
+        except Exception as e:
+            err = type(e).__name__
+    snap = build_nous_credits_snapshot(info, cta=False) if info is not None else None
+    if snap is not None:
+        from hermes_cli.subcommands.usage import usage_snapshot_document
+        out = usage_snapshot_document(snap)
+        acc = getattr(info, "paid_service_access_info", None)
+        cap = getattr(acc, "member_spend_cap_usd", None) if acc is not None else None
+        if cap is not None:
+            out["spend_cap"] = {"cap": cap, "spent": getattr(acc, "member_spend_usd", None),
+                                "remaining": getattr(acc, "member_spend_cap_remaining_usd", None)}
+    else:
+        out = {"error": "not signed in to Nous Portal" if info is None or not getattr(info, "logged_in", False) else "no plan data", "why": err}
+except Exception as e:
+    out = {"error": "this Hermes version can't report plan limits", "why": type(e).__name__}
+print(json.dumps(out, default=str))
+"""
+
+
+def hermes_python(exe: str) -> Optional[str]:
+    """The Python Hermes runs on, from the `hermes` launcher's first line."""
+    import os
+    import shutil
+    try:
+        with open(exe, "rb") as f:
+            first = f.readline(400).decode("utf-8", "replace").strip()
+    except OSError:
+        return None
+    if not first.startswith("#!"):
+        return None
+    parts = first[2:].split()
+    if not parts:
+        return None
+    if os.path.basename(parts[0]) == "env" and len(parts) > 1:
+        py = shutil.which(parts[-1])
+    else:
+        py = parts[0] if os.path.exists(parts[0]) else None
+    return py if py and "python" in os.path.basename(py).lower() else None
+
+
+def _nous(exe: str) -> Optional[dict]:
+    py = hermes_python(exe)
+    if not py:
+        return None
+    try:
+        r = subprocess.run([py, "-c", NOUS_SNIPPET], capture_output=True, text=True, timeout=40)
+        line = (r.stdout or "").strip().splitlines()[-1] if r.stdout.strip() else ""
+        return json.loads(line) if line else None
+    except Exception:
+        return None
+
+
 def _detail(line: str) -> dict:
     """'Top-up credits: $10.00' -> {'label': 'Top-up credits', 'value': '$10.00'}"""
     m = re.match(r"\s*([^:]{2,40}):\s*(.+)$", line)
@@ -40,11 +106,16 @@ def plan_limits(refresh: bool = False) -> dict:
     if not exe:
         out = {"ok": False, "error": "hermes command not found"}
     else:
-        doc = None
-        for provider in ("nous", None):          # Nous Portal first, then whatever provider is configured
-            doc = _run(exe, provider)
-            if doc and not doc.get("error") and (doc.get("windows") or doc.get("details")):
-                break
+        doc = _nous(exe)                          # Nous Portal through Hermes' own code
+        if not doc or doc.get("error"):
+            nous_err = (doc or {}).get("error")
+            for provider in (None, "nous"):       # then whatever `hermes usage` supports
+                d2 = _run(exe, provider)
+                if d2 and not d2.get("error") and (d2.get("windows") or d2.get("details")):
+                    doc = d2
+                    break
+            else:
+                doc = {"error": nous_err or (d2 or {}).get("error") or "no usage available"}
         if not doc or doc.get("error"):
             out = {"ok": False, "error": (doc or {}).get("error") or "no usage available"}
         else:
@@ -56,5 +127,10 @@ def plan_limits(refresh: bool = False) -> dict:
                                for w in doc.get("windows") or []],
                    "details": [_detail(d) for d in doc.get("details") or [] if d and not skip.match(d)],
                    "unavailable_reason": doc.get("unavailable_reason")}
+            sc = doc.get("spend_cap")
+            if isinstance(sc, dict) and sc.get("cap") is not None:
+                cap, spent = float(sc["cap"]), float(sc.get("spent") or 0)
+                out["spend_cap"] = {"cap": cap, "spent": spent,
+                                    "used_percent": max(0.0, min(100.0, spent / cap * 100)) if cap > 0 else 0.0}
     _CACHE.update(at=time.time(), value=out)
     return out

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.2 — 2026-12-12
+- **Idle really shows now.** Statuses go out through each agent's own Discord connection inside Hermes (the orrery-agent plugin), so there's one bot session and Discord shows the idle moon. Orrery only opens its own connection for agents where that isn't available.
+- **Gateway card** reads Hermes' own gateway_state.json (with uptime) instead of guessing from `hermes gateway status`.
+- **Plan limits** for Nous Portal are read through Hermes' own account code (what `/usage` shows), including the monthly spend cap. `hermes usage` is still used for other providers.
+- **Phone:** a Share with my phone button runs `tailscale serve` for you (finds Tailscale inside Tailscale.app on a Mac).
+- Health and the System feed show how often Hermes had to restart each bot's Discord connection today.
+- Installing the app restarts the status service so it always runs the new version.
+
 ## 0.4.1 — 2026-12-12
 - **Plan limits** on the Usage page: today / this week / this month with reset times, plus top-up credits, straight from your provider (Nous Portal and others) via `hermes usage --json`. The Tokens today card shows how much of today's plan you've used.
 - Test values that look like tokens are assembled at run time, so GitHub's secret scanning doesn't block pushes.

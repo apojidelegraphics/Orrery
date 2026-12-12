@@ -102,6 +102,23 @@ def _tailscale():
     return exe
 
 
+def _phone_share() -> dict:
+    """Share Orrery's phone API on your tailnet only (tailscale serve), like running it in Terminal."""
+    import subprocess
+    exe = _tailscale()
+    if not exe:
+        return {"ok": False, "error": "Tailscale isn't installed. Get it from tailscale.com, sign in, then try again."}
+    port = int(config().get("api_port") or API_PORT)
+    try:
+        r = subprocess.run([exe, "serve", "--bg", str(port)], capture_output=True, text=True, timeout=30)
+    except Exception as e:
+        return {"ok": False, "error": f"Tailscale didn't answer ({type(e).__name__})"}
+    msg = (r.stdout + r.stderr).strip()
+    if r.returncode != 0:
+        return {"ok": False, "error": msg.splitlines()[-1][:300] if msg else "tailscale serve failed"}
+    return {"ok": True, **_phone_info()}
+
+
 def _phone_info() -> dict:
     """How the phone app can reach this computer: the fixed API port and, if Tailscale is set up, its HTTPS address."""
     import socket
@@ -216,6 +233,10 @@ class Handler(BaseHTTPRequestHandler):
                 alerts.append("The older live-status plugin is still setting your statuses")
             if daemon_problem():
                 alerts.append(daemon_problem())
+            from .info import discord_reconnects_today
+            for n, c in sorted(discord_reconnects_today().items(), key=lambda kv: -kv[1])[:2]:
+                if c >= 5:
+                    alerts.append(f"{n}: Hermes restarted its Discord connection {c} times today")
             for r in rs:
                 if r.enabled and r.last_status and r.last_status not in ("ok", "success", "skipped"):
                     alerts.append(f"{r.agent}: routine \u201c{r.name}\u201d last run {r.last_status}")
@@ -248,6 +269,8 @@ class Handler(BaseHTTPRequestHandler):
                 lines.append(f"Setup stopped: {type(e).__name__}")
                 return self._send(500, {"error": "setup failed", "lines": lines})
             return self._send(200, {"ok": True, "lines": lines})
+        if path == "/api/phone/share":
+            return self._send(200, _phone_share())
         if path == "/api/settings":
             try:
                 return self._send(200, _save_settings(body))

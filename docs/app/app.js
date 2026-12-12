@@ -356,6 +356,7 @@ function renderLimits() {
   if (!L.ok) { box.innerHTML = `<div class="lim-h"><span>Plan limits</span><button class="mini-b" id="lim-refresh">Refresh</button></div><div class="lim-card glass"><div class="lim-row"><div><div>Not available</div><div class="sub2">${S.esc(L.error || '')}. Orrery asks <code>hermes usage</code>; sign in with <code>hermes model</code> if needed.</div></div></div></div>`; return; }
   const rows = (L.windows || []).map((w) => { const p = Math.max(0, Math.min(100, Number(w.used_percent) || 0)), c = limitColor(p);
     return `<div class="lim-row"><div><div>${S.esc(w.label || '')}</div><div class="sub2">${S.esc(resetsIn(w.resets_at) || w.detail || '')}</div></div><div class="lim-bar"><i style="width:${p}%;background:${c}"></i></div><div class="lim-v" style="color:${p >= 60 ? c : 'var(--text)'}">${Math.round(p)}% used</div></div>`; });
+  if (L.spend_cap) { const c = L.spend_cap, p = Math.round(c.used_percent || 0), money = (v) => '$' + (Math.round(v * 100) / 100).toLocaleString(); rows.push(`<div class="lim-row"><div><div>Monthly spend cap</div><div class="sub2">set in Nous Portal</div></div><div class="lim-bar"><i style="width:${p}%;background:${limitColor(p)}"></i></div><div class="lim-v mono">${money(c.spent)} of ${money(c.cap)} used</div></div>`); }
   const det = (L.details || []).map((d) => `<div class="lim-row"><div><div>${S.esc(d.label)}</div></div><div></div><div class="lim-v mono">${S.esc(d.value)}</div></div>`);
   box.innerHTML = `<div class="lim-h"><span>Plan limits</span><span class="muted">${S.esc(L.plan || L.title || L.provider || '')} <button class="mini-b" id="lim-refresh" title="Ask again">↻</button></span></div><div class="lim-card glass">${rows.concat(det).join('') || '<div class="lim-row"><div>No limits reported</div></div>'}</div>`;
 }
@@ -423,15 +424,13 @@ function renderPhone() {
   if (!ph || state.coreInfo.web) { box.hidden = true; return; }
   box.hidden = false;
   const web = 'https://apojidelegraphics.github.io/Orrery/app/';
-  if (ph.url) {
-    const link = `${web}#server=${encodeURIComponent(ph.url)}&token=${encodeURIComponent(ph.token)}`;
-    box.innerHTML = `<h3>Use Orrery on your phone</h3>Open this link on your phone (it carries your private key, so only send it to yourself):<br><code>${S.esc(web)}#server=…</code><br><button class="b b1" id="copy-phone" data-link="${S.esc(link)}">Copy phone link</button>
-      <div style="margin-top:10px">Your phone reaches this Mac through Tailscale at <code>${S.esc(ph.url)}</code>${ph.serving ? '' : ` (not shared yet: run <code>tailscale serve --bg ${ph.port}</code>)`}.</div>`;
-  } else {
-    box.innerHTML = `<h3>Use Orrery on your phone</h3>The phone app at <code>${S.esc(web)}</code> connects to this computer privately through <b>Tailscale</b>.
-      <ol style="margin:8px 0 0;padding-left:18px"><li>Install Tailscale on this computer and your phone, signed in to the same account.</li><li>Run <code>tailscale serve --bg ${ph.port}</code></li><li>Come back here and copy your phone link.</li></ol>
-      ${ph.daemon_api ? '' : '<div class="pa" style="margin-top:8px">The status service isn\'t running yet, so there\'s nothing for the phone to connect to. Use “Hand control to Orrery” above first.</div>'}`;
-  }
+  const link = ph.url ? `${web}#server=${encodeURIComponent(ph.url)}&token=${encodeURIComponent(ph.token)}` : '';
+  box.innerHTML = `<h3>Use Orrery on your phone</h3>
+    <p>The phone app at <code>${S.esc(web)}</code> reaches this computer privately through <b>Tailscale</b> (installed on both, same account). Nothing is opened to the internet.</p>
+    ${!ph.daemon_api ? '<div class="pa" style="margin:8px 0">The status service isn\'t running yet, so there\'s nothing for the phone to reach. Use “Hand control to Orrery” above first.</div>' : ''}
+    <div class="frow"><span>1. Share with your tailnet</span><span>${ph.serving ? '<span class="ok">✓ shared</span>' : `<button class="b b1 sm" id="phone-share">Share with my phone</button>`}</span></div>
+    <div class="frow"><span>2. Send yourself the link</span><span>${link ? `<button class="b b2 sm" id="copy-phone" data-link="${S.esc(link)}">Copy phone link</button> <span class="sub2">It carries your private key: only send it to yourself.</span>` : '<span class="sub2">Shows up once Tailscale is running and signed in on this computer.</span>'}</span></div>
+    ${ph.url ? `<div class="frow"><span>Address</span><code>${S.esc(ph.url)}</code></div>` : ''}`;
 }
 
 // ---------- take over from live-status ----------
@@ -496,6 +495,7 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('#rp-close')) return closePanel();
   if (e.target.closest('#takeover') || e.target.closest('#takeover2')) return takeOver();
   if (e.target.closest('#save-settings')) return saveSettings();
+  if (e.target.closest('#phone-share')) { toast('Asking Tailscale…'); try { const r = await call('/api/phone/share', {}); if (r.ok) { state.phone = r; renderPhone(); toast('Shared on your tailnet'); } else toast(r.error); } catch (err) { toast('Error: ' + err.message); } return; }
   if (e.target.closest('#lim-refresh')) { state.limits = null; renderLimits(); try { state.limits = await call('/api/limits?refresh=1'); } catch (err) { state.limits = { ok: false, error: err.message }; } renderLimits(); renderSystemLimits(); return; }
   const sb = e.target.closest('[data-soul]'); if (sb) return editSoul(sb.dataset.soul);
   if (e.target.closest('#bulk-set')) return bulk(true);

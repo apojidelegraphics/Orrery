@@ -44,6 +44,11 @@ mkdir -p "$HOME/.local/bin"
 ln -sf "$DEST/Contents/Resources/bin/orrery" "$HOME/.local/bin/orrery"
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "  add this to ~/.zshrc so 'orrery' works everywhere:  export PATH=\"\$HOME/.local/bin:\$PATH\"";; esac
 
+# Restart Orrery's background service (if set up) so it runs the version just installed.
+if [ -f "$HOME/Library/LaunchAgents/com.apoji.orrery.plist" ]; then
+  launchctl kickstart -k "gui/$(id -u)/com.apoji.orrery" 2>/dev/null && echo "  ↻ restarted the status service"
+fi
+
 echo "✓ Installed $DEST ($("$DEST/Contents/Resources/bin/orrery" --version))"
 echo "  If the window is ever empty, the reason is in: ~/Library/Logs/Orrery/main.log"
 open "$DEST"

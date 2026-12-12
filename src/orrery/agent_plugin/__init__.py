@@ -4,14 +4,20 @@
 - While the agent uses tools, a short automatic task is shown ("Searching the web").
 - When the run ends, the task clears and Orrery falls back to the custom status or defaults.
 
-Writes only <hermes root>/orrery/state/<profile>.json. Self-contained: does not
-need the orrery package installed in Hermes's environment.
+- Presence bridge: shows the status Orrery picked (text + online/idle) through the agent's
+  own Discord connection inside Hermes, so there is one bot session and Discord's idle
+  moon works. Orrery's daemon only opens its own connection when this bridge isn't running.
+
+Writes only <hermes root>/orrery/state/<profile>*.json. Reads the bot token from the
+profile's .env in memory only, to recognise its own Discord connection; never logs it.
+Self-contained: does not need the orrery package installed in Hermes's environment.
 """
 from __future__ import annotations
 
 import json
 import os
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -43,6 +49,126 @@ def _write(profile: str, text, source: str) -> None:
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(data, f)
     os.replace(tmp, p)
+
+
+def _write_json(name: str, data: dict) -> None:
+    d = _root() / "orrery" / "state"
+    d.mkdir(parents=True, exist_ok=True)
+    p = d / name
+    fd, tmp = tempfile.mkstemp(dir=str(d), prefix=f".{p.name}.")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(tmp, p)
+
+
+# ---------- presence bridge ----------
+_BRIDGES: dict = {}
+FRESH = 90
+
+
+def _profile_home(profile: str) -> Path:
+    root = _root()
+    p = root / "profiles" / profile
+    return p if p.is_dir() else root
+
+
+def _profile_token(profile: str):
+    """The profile's Discord bot token, read into memory only to recognise its connection. Never logged."""
+    try:
+        for line in (_profile_home(profile) / ".env").read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line.startswith("export "):
+                line = line[7:].strip()
+            if line.startswith("DISCORD_BOT_TOKEN="):
+                return line.split("=", 1)[1].strip().strip('"').strip("'") or None
+    except OSError:
+        pass
+    return None
+
+
+def _wanted(profile: str):
+    """(text, presence) the Orrery daemon picked for this agent, if its heartbeat is fresh."""
+    try:
+        b = json.loads((_root() / "orrery" / "daemon.json").read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    if time.time() - float(b.get("at", 0) or 0) > FRESH:
+        return None
+    a = (b.get("agents") or {}).get(profile.lower())
+    return (a.get("text") or "", a.get("presence") or "online") if a else None
+
+
+class _Bridge(threading.Thread):
+    def __init__(self, profile: str):
+        super().__init__(daemon=True, name=f"orrery-presence-{profile}")
+        self.profile = profile
+
+    def _find(self):
+        import gc
+        import discord
+        tok = _profile_token(self.profile)
+        if not tok:
+            return None
+        try:
+            for o in gc.get_objects():
+                try:
+                    if isinstance(o, discord.Client) and not o.is_closed() and getattr(getattr(o, "http", None), "token", None) == tok:
+                        return o
+                except Exception:
+                    continue
+        finally:
+            del tok
+        return None
+
+    def run(self):
+        import sys
+        time.sleep(15)                      # let the gateway connect first
+        if sys.modules.get("discord") is None:   # not the gateway (a terminal chat or a routine): nothing to do
+            return
+        while True:
+            self.step()
+            time.sleep(15)
+
+    client = None
+    last = None
+    pushed = 0.0
+    err = None
+
+    def step(self):
+        import asyncio
+        import sys
+        discord = sys.modules.get("discord")
+        if discord is None:
+            return
+        try:
+            if self.client is None or self.client.is_closed():
+                self.client, self.last = self._find(), None
+            ready = bool(self.client is not None and self.client.is_ready())
+            want = _wanted(self.profile)
+            if ready and want and (want != self.last or time.time() - self.pushed > 600):
+                text, pres = want
+                try:
+                    status = discord.Status(pres)
+                except ValueError:
+                    status = discord.Status.online
+                act = discord.CustomActivity(name=text) if text else None
+                fut = asyncio.run_coroutine_threadsafe(self.client.change_presence(activity=act, status=status), self.client.loop)
+                fut.result(timeout=15)
+                self.last, self.pushed, self.err = want, time.time(), None
+            if self.client is not None:     # only the process that owns this bot's connection reports
+                _write_json(f"{self.profile.lower()}.bridge.json",
+                            {"at": time.time(), "ready": ready, "shown": list(self.last) if self.last else None, "error": self.err})
+        except Exception as e:              # never break the agent; remember the kind of problem only
+            self.err = type(e).__name__
+            self.client = None
+
+
+def _start_bridge(profile: str) -> None:
+    if profile in _BRIDGES or os.environ.get("ORRERY_NO_BRIDGE"):
+        return
+    b = _Bridge(profile)
+    _BRIDGES[profile] = b
+    b.start()
 
 
 def _current_source(profile: str) -> str:
@@ -100,3 +226,8 @@ def register(ctx):
             ctx.register_hook(hook, fn)
         except Exception:
             pass
+
+    try:
+        _start_bridge(profile)
+    except Exception:
+        pass

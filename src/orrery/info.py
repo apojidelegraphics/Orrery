@@ -27,26 +27,90 @@ def save_config(c: dict) -> None:
 _GW = {"at": 0.0, "value": None}
 
 
+def _iso_age(v) -> Optional[float]:
+    try:
+        from datetime import timezone
+        t = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - t).total_seconds()
+    except (TypeError, ValueError):
+        return None
+
+
+def _human(sec: float) -> str:
+    sec = int(max(0, sec))
+    d, h, m = sec // 86400, (sec % 86400) // 3600, (sec % 3600) // 60
+    return f"{d}d {h}h" if d else f"{h}h {m}m" if h else f"{max(m, 1)}m"
+
+
 def gateway() -> dict:
-    """Is the Hermes gateway running? Cached for 30 s because asking hermes is slow."""
+    """Is the Hermes gateway running? Reads Hermes' own gateway_state.json (refreshed every minute while it runs);
+    falls back to asking `hermes gateway status`. Cached for 30 s."""
     import time
     if time.time() - _GW["at"] < 30 and _GW["value"] is not None:
         return _GW["value"]
-    from .util import find_exe
-    exe = find_exe("hermes")
-    val = {"online": None, "detail": "hermes command not found"}
-    if exe:
+    val = None
+    root = hermes_home()
+    files = [root / "gateway_state.json"] + sorted((root / "profiles").glob("*/gateway_state.json"))
+    best = None
+    for f in files:
+        st = read_json(f, default=None)
+        if not isinstance(st, dict):
+            continue
+        age = _iso_age(st.get("updated_at"))
+        live = st.get("gateway_state") in ("running", "degraded") and age is not None and age < 180
+        if live and (best is None or st.get("gateway_state") == "running"):
+            best = st
+    if best:
+        up = None
         try:
-            r = subprocess.run([exe, "gateway", "status"], capture_output=True, text=True, timeout=12)
-            txt = (r.stdout + r.stderr)
-            low = txt.lower()
-            up = r.returncode == 0 and any(w in low for w in ("running", "online", "active")) and "not running" not in low
-            m = re.search(r"(?i)(?:uptime|up for|running for)[:\s]+([0-9][^\n,;)]*)", txt)
-            val = {"online": up, "detail": (m.group(1).strip() if m else ("running" if up else "not running"))}
-        except Exception:
-            val = {"online": None, "detail": "couldn't ask hermes"}
+            started = float(best.get("start_time") or 0)
+            if started > 1e11:          # macOS/Windows: epoch in centiseconds
+                started /= 100
+            if 1e9 < started < time.time() + 60:
+                up = _human(time.time() - started)
+        except (TypeError, ValueError):
+            pass
+        val = {"online": True, "detail": up or best.get("gateway_state"), "state": best.get("gateway_state"),
+               "active_agents": best.get("active_agents")}
+    elif any(f.exists() for f in files):
+        val = {"online": False, "detail": "not running"}
+    if val is None:
+        from .util import find_exe
+        exe = find_exe("hermes")
+        val = {"online": None, "detail": "hermes command not found"}
+        if exe:
+            try:
+                r = subprocess.run([exe, "gateway", "status"], capture_output=True, text=True, timeout=15)
+                low = (r.stdout + r.stderr).lower()
+                up = any(w in low for w in ("running", "online", "active", "pid")) and not any(
+                    w in low for w in ("not running", "stopped", "inactive", "not loaded"))
+                val = {"online": up, "detail": "running" if up else "not running"}
+            except Exception:
+                val = {"online": None, "detail": "couldn't ask hermes"}
     _GW.update(at=time.time(), value=val)
     return val
+
+
+def discord_reconnects_today() -> dict:
+    """Hermes' own count of Discord connections it had to restart today, per agent (from gateway.error.log)."""
+    out: dict = {}
+    p = hermes_home() / "logs" / "gateway.error.log"
+    if not p.exists():
+        return out
+    today = datetime.now().strftime("%Y-%m-%d")
+    rx = re.compile(r"Fatal discord adapter error for (?:multiplexed profile )?(\S+) \((\w+)\)")
+    try:
+        from .logs import tail
+        for line in tail(p, lines=5000):
+            if line.startswith(today):
+                m = rx.search(line)
+                if m:
+                    out[m.group(1)] = out.get(m.group(1), 0) + 1
+    except OSError:
+        pass
+    return out
 
 
 # ---------- routines ----------
@@ -180,6 +244,19 @@ def health() -> List[Check]:
         if (a.home / "plugins" / "live-status").is_dir():
             checks.append(Check(f"{a.name}: old live-status plugin", None,
                                 "present — fine if disabled; if it's on, it fights Orrery over the status"))
+    if b and b.get("alive"):
+        ag = b.get("agents") or {}
+        dc = [n for n, a in ag.items() if "discord" in (a.get("platforms") or [])]
+        via = [n for n in dc if ag[n].get("via") == "hermes"]
+        if dc:
+            checks.append(Check("Discord statuses sent through", len(via) == len(dc),
+                                f"Hermes' own connection for {len(via)} of {len(dc)} agents"
+                                + ("" if len(via) == len(dc) else " (the rest use Orrery's own connection, where idle can't show; run orrery setup --restart)")))
+    rc = discord_reconnects_today()
+    if rc:
+        worst = sorted(rc.items(), key=lambda kv: -kv[1])
+        checks.append(Check("Discord reconnects today", False if worst[0][1] >= 5 else True,
+                            ", ".join(f"{n} {c}" for n, c in worst) + " (Hermes restarts a bot's connection when Discord goes quiet)"))
     d = handoffs_dir()
     checks.append(Check("Handoffs folder", True if d else None,
                         str(d) if d else "optional: set handoffs_dir in ~/.hermes/orrery/config.json"))

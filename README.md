@@ -39,6 +39,7 @@ Orrery puts all of that in one place and lets you change it.
   - You can set a **custom status for a set time** (30m, 2h, until tonight, 18:30). When it runs out, the agent goes back to its defaults.
   - While an agent is actually working, its live task shows first.
 - 📡 **Shows up where your agents live:** the status daemon keeps each bot's Discord custom status and Telegram bio in sync.
+- 🌙 **Real online / idle:** statuses go out through each agent's own Discord connection inside Hermes, so the idle moon works and there's only one bot session.
 - 🧭 **Every page you need:** System, Statuses, Handoffs, Routines, Personas, Usage, Logs, Health and Settings, in the desktop app and on your phone.
 - 🛰 **orrery-agent plugin:** gives agents an `orrery_status` tool, and shows tasks like *"Searching the web"* automatically while they work.
 - ◷ **Routines:** every scheduled job across every agent, with next run, last result, and whether it's gated.
@@ -104,8 +105,7 @@ To connect it to your own agents, privately:
 
 1. Install [Tailscale](https://tailscale.com) on your computer and your phone (same account).
 2. Make sure Orrery's status service is running (the **Hand control to Orrery** button in the app, or `orrery setup --replace-live-status --restart`). It serves the phone app on `127.0.0.1:9230`.
-3. Share it on your tailnet: `tailscale serve --bg 9230`
-4. In the desktop app open **Health → Copy phone link**, send it to yourself, and open it on your phone.
+3. In the desktop app open **Settings → Use Orrery on your phone**, press **Share with my phone** (this runs `tailscale serve --bg 9230` for you; on a Mac the Tailscale command lives inside Tailscale.app), then **Copy phone link**, send it to yourself and open it on your phone.
 
 Your key stays on your phone and only goes to your own computer. Nothing is exposed to the public internet.
 

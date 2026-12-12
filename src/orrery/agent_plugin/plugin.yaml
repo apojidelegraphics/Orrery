@@ -1,6 +1,6 @@
 name: orrery-agent
-version: 0.2.1
-description: Lets an agent report what it's doing to Orrery (orrery_status tool + automatic "working on…" while it uses tools).
+version: 0.4.2
+description: Lets an agent report what it's doing to Orrery (orrery_status tool, automatic "working on…" while it uses tools) and shows Orrery's status and online/idle through the agent's own Discord connection.
 manifest_version: 1
 author: Apoji Delegraphics
 license: MIT
