@@ -63,7 +63,7 @@ class TelegramSync:
             log.warning("%s: telegram update failed (%s)", self.agent.name, type(e).__name__)
             return False
 
-    async def push(self, text: str) -> None:
+    async def push(self, text: str, presence: str = "online") -> None:
         if text == self.last or time.time() - self.last_at < 60:
             return
         ok = await asyncio.get_running_loop().run_in_executor(None, self._call, text)
@@ -79,6 +79,7 @@ class DiscordSync:
         import discord  # optional dependency
         self.discord = discord
         self.agent, self._token, self.last = agent, token, None
+        self.last_presence = None
         self.client = None
         self.ready = asyncio.Event()
         self.error: Optional[str] = None
@@ -92,6 +93,7 @@ class DiscordSync:
             self.ready.set()
             self.error = None
             self.last = None
+            self.last_presence = None
             log.info("%s: discord connected as %s", self.agent.name, c.user)
 
         return c
@@ -126,14 +128,16 @@ class DiscordSync:
     def connected(self) -> bool:
         return self.ready.is_set()
 
-    async def push(self, text: str) -> None:
-        if not self.ready.is_set() or text == self.last:
+    async def push(self, text: str, presence: str = "online") -> None:
+        if not self.ready.is_set() or (text == self.last and presence == self.last_presence):
             return
         try:
             act = self.discord.CustomActivity(name=text) if text else None
-            await self.client.change_presence(activity=act, status=self.discord.Status.online)
-            self.last = text
-            log.info("%s: discord -> %s", self.agent.name, text or "(cleared)")
+            status = {"online": self.discord.Status.online, "idle": self.discord.Status.idle,
+                      "dnd": self.discord.Status.dnd, "invisible": self.discord.Status.invisible}.get(presence, self.discord.Status.online)
+            await self.client.change_presence(activity=act, status=status)
+            self.last, self.last_presence = text, presence
+            log.info("%s: discord -> %s (%s)", self.agent.name, text or "(cleared)", presence)
         except Exception as e:
             log.warning("%s: discord presence failed (%s)", self.agent.name, type(e).__name__)
 
@@ -188,10 +192,11 @@ async def _run(only: Optional[list], platforms: Optional[list], once: bool) -> N
         beat = {"pid": os.getpid(), "at": time.time(), "agents": {}, "problem": problem}
         for name, lst in syncs.items():
             st = store.resolve(name, data=data)
+            pres = store.presence(name, st, data=data)
             for s in lst:
-                await s.push(st.text)
+                await s.push(st.text, pres)
             beat["agents"][name] = {
-                "kind": st.kind, "text": st.text,
+                "kind": st.kind, "text": st.text, "presence": pres,
                 "platforms": [type(s).__name__.replace("Sync", "").lower() for s in lst],
                 "connected": all(getattr(s, "connected", True) for s in lst),
                 "error": next((s.error for s in lst if getattr(s, "error", None)), None),

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 — 2026-12-12
+- **All the pages are back:** Statuses (every agent at a glance, set one status for everyone), Personas (role, model and SOUL.md, editable with automatic backups), Usage (tokens and cost today and over 7 days, by hour and by agent, read from Hermes' own records), Logs (gateway, agent, errors and Orrery logs with secrets blanked out) and Settings.
+- **Idle is back:** agents show online while working and for a while after, then idle (the moon). Both looks and the delay are in Settings; the delay is imported from live-status.
+- System page: Gateway, Tokens today (with sparkline), Handoffs and Next routine cards, an "In orbit" list with roles and tokens, and a feed of handoffs and alerts.
+- Pages scroll properly (Health no longer cuts off); the phone tab bar scrolls sideways.
+
 ## 0.3.0 — 2026-12-12
 - **Statuses really go live on Discord.** Fixed the certificate error that stopped the standalone build from connecting to Discord, and the status service now reconnects on its own and reports problems instead of failing quietly.
 - **Hand control to Orrery** from the app: one button switches off the older live-status plugin (now found by its real plugin name), starts the status service and restarts your agents. Same as `orrery setup --replace-live-status --restart`.

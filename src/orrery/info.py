@@ -19,6 +19,36 @@ def config() -> dict:
     return read_json(orrery_home() / "config.json", default={}) or {}
 
 
+def save_config(c: dict) -> None:
+    from .util import write_json
+    write_json(orrery_home() / "config.json", c)
+
+
+_GW = {"at": 0.0, "value": None}
+
+
+def gateway() -> dict:
+    """Is the Hermes gateway running? Cached for 30 s because asking hermes is slow."""
+    import time
+    if time.time() - _GW["at"] < 30 and _GW["value"] is not None:
+        return _GW["value"]
+    from .util import find_exe
+    exe = find_exe("hermes")
+    val = {"online": None, "detail": "hermes command not found"}
+    if exe:
+        try:
+            r = subprocess.run([exe, "gateway", "status"], capture_output=True, text=True, timeout=12)
+            txt = (r.stdout + r.stderr)
+            low = txt.lower()
+            up = r.returncode == 0 and any(w in low for w in ("running", "online", "active")) and "not running" not in low
+            m = re.search(r"(?i)(?:uptime|up for|running for)[:\s]+([0-9][^\n,;)]*)", txt)
+            val = {"online": up, "detail": (m.group(1).strip() if m else ("running" if up else "not running"))}
+        except Exception:
+            val = {"online": None, "detail": "couldn't ask hermes"}
+    _GW.update(at=time.time(), value=val)
+    return val
+
+
 # ---------- routines ----------
 @dataclass
 class Routine:
@@ -126,13 +156,8 @@ def health() -> List[Check]:
     hermes = find_exe("hermes")
     checks.append(Check("hermes command", bool(hermes), hermes or "not on PATH"))
     if hermes:
-        try:
-            r = subprocess.run([hermes, "gateway", "status"], capture_output=True, text=True, timeout=12)
-            txt = (r.stdout + r.stderr).lower()
-            up = r.returncode == 0 and ("running" in txt or "online" in txt or "active" in txt)
-            checks.append(Check("Gateway", up, "running" if up else "not running (or status unknown)"))
-        except Exception:
-            checks.append(Check("Gateway", None, "couldn't ask hermes"))
+        g = gateway()
+        checks.append(Check("Gateway", g["online"], g["detail"]))
     b = heartbeat()
     checks.append(Check("Status daemon", b["alive"] if b else None,
                         f"last tick {b['seen']}" if b else "not started (orrery daemon)"))

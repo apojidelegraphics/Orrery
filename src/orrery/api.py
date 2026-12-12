@@ -11,7 +11,7 @@ import os
 import secrets
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from . import __version__, store
 from .agents import discover, find
@@ -30,8 +30,11 @@ def token() -> str:
 
 def _agents_payload():
     from .live import shown
+    from .usage import summary
     rs = routines()
     cfg = store.load()
+    roles = config().get("roles") or {}
+    use = summary()["agents"]
     out = []
     for a in discover():
         st = store.resolve(a.name)
@@ -42,6 +45,9 @@ def _agents_payload():
                                "left": human_left(st.until) if st.until else None, "next_default": st.next_default,
                                "set_at": ((cfg["agents"].get(a.name) or {}).get("custom") or {}).get("set_at") if st.kind == "custom" else None},
                     "live": lv,
+                    "presence": store.presence(a.name, st, data=cfg),
+                    "role": roles.get(a.name, ""),
+                    "tokens_today": (use.get(a.name) or {}).get("today", 0),
                     "rotate_minutes": st.rotate_minutes,
                     "defaults": store.defaults(a.name),
                     "next_routine": {"name": nxt.name, "at": nxt.next_run.isoformat()} if nxt else None})
@@ -51,6 +57,40 @@ def _agents_payload():
 # The phone/web app on GitHub Pages. It still needs your token for every request.
 DEFAULT_ORIGINS = ("https://apojidelegraphics.github.io",)
 API_PORT = 9230
+
+
+def _settings() -> dict:
+    c = config()
+    data = store.load()
+    return {"version": __version__, "orbit": c.get("orbit") or {}, "roles": c.get("roles") or {},
+            "rotate_minutes": int(data.get("rotate_minutes") or store.DEFAULT_ROTATE),
+            "presence": store.presence_settings(data), "handoffs_dir": c.get("handoffs_dir") or "",
+            "api_port": int(c.get("api_port") or API_PORT), "allowed_origins": c.get("allowed_origins") or [],
+            "agents": [a.name for a in discover()]}
+
+
+def _save_settings(body: dict) -> dict:
+    from .info import save_config
+    c = config()
+    if "orbit" in body:
+        o = body["orbit"] or {}
+        c["orbit"] = {k: [str(x) for x in (o.get(k) or [])] for k in ("inner", "middle", "outer")}
+    if "handoffs_dir" in body:
+        v = str(body["handoffs_dir"] or "").strip()
+        if v:
+            c["handoffs_dir"] = v
+        else:
+            c.pop("handoffs_dir", None)
+    if "allowed_origins" in body:
+        c["allowed_origins"] = [str(x).strip().rstrip("/") for x in body["allowed_origins"] if str(x).strip().startswith("https://")]
+    save_config(c)
+    if "rotate_minutes" in body:
+        store.set_rotate(int(body["rotate_minutes"]), None)
+    if "presence" in body:
+        p = body["presence"] or {}
+        store.set_presence_settings(p.get("working"), p.get("idle"),
+                                    int(p["idle_after"]) if p.get("idle_after") not in (None, "") else None)
+    return _settings()
 
 
 def _tailscale():
@@ -143,18 +183,47 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, [asdict(c) for c in health()])
         if path == "/api/version":
             return self._send(200, {"version": __version__})
+        q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+        if path == "/api/usage":
+            from .usage import summary
+            return self._send(200, summary())
+        if path == "/api/personas":
+            from .personas import personas
+            return self._send(200, personas())
+        if path == "/api/logs":
+            from .logs import read
+            return self._send(200, read(q.get("source", "gateway"), q.get("agent") or None, q.get("level") or None,
+                                        q.get("q") or None, int(q.get("lines") or 300)))
+        if path == "/api/settings":
+            return self._send(200, _settings())
         if path == "/api/phone":
             return self._send(200, _phone_info())
         if path == "/api/overview":
             from .daemon import heartbeat
+            from .info import gateway
             from .live import daemon_problem, legacy_active
+            from .usage import summary
             b = heartbeat()
             plats = sorted({p for a in discover() for p in a.platforms})
+            use = summary()
+            hs = handoffs()
+            rs = routines()
+            alerts = []
+            if legacy_active():
+                alerts.append("The older live-status plugin is still setting your statuses")
+            if daemon_problem():
+                alerts.append(daemon_problem())
+            for r in rs:
+                if r.enabled and r.last_status and r.last_status not in ("ok", "success", "skipped"):
+                    alerts.append(f"{r.agent}: routine \u201c{r.name}\u201d last run {r.last_status}")
             return self._send(200, {"version": __version__, "platforms": plats,
                                     "daemon": bool(b and b.get("alive")), "daemon_problem": daemon_problem(),
                                     "legacy_live_status": legacy_active(),
-                                    "routines": len(routines()), "handoffs_open": sum(1 for h in handoffs() if h.status == "open"),
-                                    "orbit": config().get("orbit") or {}})
+                                    "routines": len(rs), "handoffs_open": sum(1 for h in hs if h.status == "open"),
+                                    "handoffs": [{"title": h.title, "sender": h.sender, "receiver": h.receiver, "status": h.status}
+                                                 for h in hs[:4]],
+                                    "gateway": gateway(), "tokens_today": use["today"], "hourly": use["hourly"],
+                                    "alerts": alerts[:4], "orbit": config().get("orbit") or {}})
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
@@ -176,6 +245,24 @@ class Handler(BaseHTTPRequestHandler):
                 lines.append(f"Setup stopped: {type(e).__name__}")
                 return self._send(500, {"error": "setup failed", "lines": lines})
             return self._send(200, {"ok": True, "lines": lines})
+        if path == "/api/settings":
+            try:
+                return self._send(200, _save_settings(body))
+            except (TypeError, ValueError) as e:
+                return self._send(400, {"error": str(e)})
+        if path == "/api/persona":
+            from .personas import set_role, set_soul
+            a = find(str(body.get("agent", "")))
+            if not a:
+                return self._send(404, {"error": "no such agent"})
+            try:
+                if "role" in body:
+                    set_role(a.name, str(body["role"]))
+                if "soul" in body:
+                    set_soul(a.name, str(body["soul"]))
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            return self._send(200, {"ok": True})
         if path == "/api/rotate":
             try:
                 store.set_rotate(int(body.get("minutes", 0)), body.get("agent") or None)

@@ -39,6 +39,7 @@ Orrery puts all of that in one place and lets you change it.
   - You can set a **custom status for a set time** (30m, 2h, until tonight, 18:30). When it runs out, the agent goes back to its defaults.
   - While an agent is actually working, its live task shows first.
 - 📡 **Shows up where your agents live:** the status daemon keeps each bot's Discord custom status and Telegram bio in sync.
+- 🧭 **Every page you need:** System, Statuses, Handoffs, Routines, Personas, Usage, Logs, Health and Settings, in the desktop app and on your phone.
 - 🛰 **orrery-agent plugin:** gives agents an `orrery_status` tool, and shows tasks like *"Searching the web"* automatically while they work.
 - ◷ **Routines:** every scheduled job across every agent, with next run, last result, and whether it's gated.
 - ⇄ **Handoffs:** reads handoff cards if your team passes work between agents.

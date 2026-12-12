@@ -184,6 +184,50 @@ def resolve(name: str, now: Optional[datetime] = None, data: Optional[dict] = No
     return Status("none", "", None, None, rot)
 
 
+# ---------- presence (the green dot vs. the moon) ----------
+PRESENCES = ("online", "idle", "dnd", "invisible")
+DEFAULT_PRESENCE = {"working": "online", "idle": "idle", "idle_after": 25}
+
+
+def presence_settings(data: Optional[dict] = None) -> dict:
+    data = data or load()
+    p = dict(DEFAULT_PRESENCE)
+    p.update({k: v for k, v in (data.get("presence") or {}).items() if k in DEFAULT_PRESENCE})
+    return p
+
+
+def set_presence_settings(working: Optional[str] = None, idle: Optional[str] = None, idle_after: Optional[int] = None) -> dict:
+    data = load()
+    p = presence_settings(data)
+    for k, v in (("working", working), ("idle", idle)):
+        if v is not None:
+            if v not in PRESENCES:
+                raise ValueError(f"presence must be one of {', '.join(PRESENCES)}")
+            p[k] = v
+    if idle_after is not None:
+        if not 0 <= int(idle_after) <= 1440:
+            raise ValueError("idle_after must be 0-1440 minutes")
+        p["idle_after"] = int(idle_after)
+    data["presence"] = p
+    save(data)
+    return p
+
+
+def last_activity(name: str) -> float:
+    st = read_json(task_path(name), default={}) or {}
+    return float(st.get("at", 0) or 0)
+
+
+def presence(name: str, st: Optional["Status"] = None, now: Optional[float] = None, data: Optional[dict] = None) -> str:
+    """online while the agent works and for `idle_after` minutes after; then idle (Discord's moon)."""
+    now = now or time.time()
+    p = presence_settings(data)
+    st = st or resolve(name, data=data)
+    if st.kind == "task" or now - last_activity(name) < p["idle_after"] * 60:
+        return p["working"]
+    return p["idle"]
+
+
 def prune_expired(now: Optional[datetime] = None) -> int:
     """Remove expired custom statuses. Returns how many were cleared."""
     now = now or datetime.now()
@@ -216,5 +260,7 @@ def import_live_status(path: Optional[Path] = None, overwrite: bool = False) -> 
         done[name] = len(a["defaults"])
     if src.get("rotate_minutes"):
         data["rotate_minutes"] = int(src["rotate_minutes"])
+    if src.get("idle_after") and "presence" not in data:
+        data["presence"] = dict(DEFAULT_PRESENCE, idle_after=int(src["idle_after"]))
     save(data)
     return done

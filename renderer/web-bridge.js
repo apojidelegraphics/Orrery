@@ -86,8 +86,10 @@
       ['wren', 'Wren', ['discord'], 'task', 'Searching the web'],
       ['sentinel', 'Sentinel', ['discord', 'telegram'], 'default', 'Watching the logs'],
       ['guest', 'Guest', ['discord'], 'default', 'Come say hi'],
-    ].map(([name, title, platforms, kind, text, left]) => ({
+    ].map(([name, title, platforms, kind, text, left], i) => ({
       name, title, platforms, rotate_minutes: 20, live: { text, source: 'orrery' },
+      role: ['orchestrator', 'assistant', 'coding', 'memory', 'news', 'security', 'public · guarded'][i],
+      presence: kind === 'task' ? 'online' : 'idle', tokens_today: [42000, 61000, 87000, 9000, 118000, 14000, 3000][i],
       defaults: [text, 'On standby', 'Thinking it over'],
       status: { kind, text, until: left ? iso(left) : null, left: left ? '50m' : null, next_default: 'On standby', set_at: left ? iso(-70 * 60e3) : null },
       next_routine: name === 'mira' ? { name: 'Morning brief', at: iso(9 * 3600e3) } : null,
@@ -95,7 +97,16 @@
     const find = (n) => A.find((a) => a.name === n);
     return async (path, body) => {
       if (path === '/api/agents') return { data: A };
-      if (path === '/api/overview') return { data: { version: 'demo', platforms: ['discord', 'telegram'], daemon: true, legacy_live_status: false, routines: 2, handoffs_open: 1, orbit: {} } };
+      const hourly = Array.from({ length: 24 }, (_, h) => (h <= new Date().getHours() ? Math.round(8000 + 30000 * Math.abs(Math.sin(h / 3))) : 0));
+      if (path === '/api/overview') return { data: { version: 'demo', platforms: ['discord', 'telegram'], daemon: true, legacy_live_status: false, routines: 2, handoffs_open: 1,
+        handoffs: [{ title: 'Fix the flaky CI test', sender: 'Atlas', receiver: 'Juniper', status: 'open' }, { title: 'File 3 articles', sender: 'Wren', receiver: 'Archive', status: 'done' }],
+        alerts: [], gateway: { online: true, detail: '6h 12m' }, tokens_today: A.reduce((n, a) => n + a.tokens_today, 0), hourly, orbit: {} } };
+      if (path === '/api/usage') return { data: { today: A.reduce((n, a) => n + a.tokens_today, 0), week: 2140000, cost_today: 1.84, hourly,
+        daily: Array.from({ length: 7 }, (_, i) => ({ date: new Date(now - (6 - i) * 864e5).toISOString().slice(0, 10), tokens: 220000 + i * 31000 })),
+        agents: Object.fromEntries(A.map((a) => [a.name, { today: a.tokens_today, week: a.tokens_today * 6, sessions_today: Math.ceil(a.tokens_today / 9000), cost_today: a.tokens_today * 0.000004, model: 'demo-model' }])) } };
+      if (path === '/api/personas') return { data: A.map((a) => ({ name: a.name, title: a.title, role: a.role, model: 'demo-model', platforms: a.platforms, has_soul: true, soul: `# ${a.title}\n\nYou are ${a.title}, the team's ${a.role}.\nKeep replies short and kind.` })) };
+      if (path.startsWith('/api/logs')) return { data: { sources: ['gateway'], source: 'gateway', lines: A.map((a, i) => `2026-12-12 09:0${i}:00 INFO gateway.discord: [${a.name}] ${a.status.text}`) } };
+      if (path === '/api/settings') return { data: { version: 'demo', orbit: {}, roles: {}, rotate_minutes: 20, presence: { working: 'online', idle: 'idle', idle_after: 25 }, handoffs_dir: '', api_port: 9230, allowed_origins: [], agents: A.map((a) => a.name) } };
       if (path === '/api/routines') return { data: [{ agent: 'mira', name: 'Morning brief', schedule: '0 7 * * *', enabled: true, next_run: iso(9 * 3600e3), last_status: 'ok', deliver: 'discord' }, { agent: 'archive', name: 'Vault sync', schedule: '0 * * * *', enabled: true, next_run: iso(20 * 60e3), last_status: 'ok', deliver: 'local' }] };
       if (path === '/api/handoffs') return { data: [{ title: 'Write release notes', sender: 'Atlas', receiver: 'Mira', status: 'open', created: 'today' }] };
       if (path === '/api/health') return { data: [{ name: 'Demo mode', ok: true, detail: 'Made-up agents. Connect your own Orrery from the menu.' }] };

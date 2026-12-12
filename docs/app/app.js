@@ -41,9 +41,14 @@ async function loadView(v) {
   try {
     if (v === 'routines') { state.routines = await call('/api/routines'); renderRoutines(); }
     if (v === 'handoffs') { state.handoffs = await call('/api/handoffs'); renderHandoffs(); }
-    if (v === 'health') {
-      const [h, p] = await Promise.all([call('/api/health'), call('/api/phone').catch(() => null)]);
-      state.health = h; state.phone = p; renderHealth();
+    if (v === 'health') { state.health = await call('/api/health'); renderHealth(); }
+    if (v === 'statuses') renderStatuses();
+    if (v === 'personas' && !state.editing) { state.personas = await call('/api/personas'); renderPersonas(); }
+    if (v === 'usage') { state.usage = await call('/api/usage'); renderUsage(); }
+    if (v === 'logs' && ($('log-live').checked || !$('logs').textContent)) await loadLogs();
+    if (v === 'settings' && !state.settingsDirty) {
+      const [st, p] = await Promise.all([call('/api/settings'), call('/api/phone').catch(() => null)]);
+      state.settings = st; state.phone = p; renderSettings(); renderPhone();
     }
   } catch (e) { showProblem(e.message); }
 }
@@ -76,16 +81,25 @@ function renderSystem() {
   const working = A.filter((a) => a.status.kind === 'task').length, custom = A.filter((a) => a.status.kind === 'custom').length;
   $('sys-sub').textContent = `${A.length} agents in orbit · ${working} working`;
   $('chips').innerHTML = (o.platforms || []).map((p) => `<span class="chip"><span class="d"></span>${S.esc(p[0].toUpperCase() + p.slice(1))}</span>`).join('');
-  $('st-agents').textContent = A.length;
-  $('st-working').textContent = working;
-  $('st-custom').textContent = custom;
+  $('n-statuses').textContent = custom || '';
+  const gw = o.gateway || {}, gv = $('st-gateway');
+  gv.className = 'v ' + (gw.online ? 'on' : gw.online === false ? 'off' : '');
+  gv.innerHTML = gw.online ? `Online<small>${S.esc(gw.detail && gw.detail !== 'running' ? gw.detail : '')}</small>` : gw.online === false ? 'Offline' : '<small style="margin:0">unknown</small>';
+  $('st-tokens').innerHTML = `${fmtTok(o.tokens_today || 0)}<small>${A.length} agents</small>`;
+  spark($('st-spark'), o.hourly || []);
+  const needs = (o.handoffs || []).filter((h) => h.status === 'open' && /^(you|me|lucas|user)$/i.test(h.receiver || '')).length;
+  $('st-handoffs').innerHTML = `${o.handoffs_open || 0}<small>${needs ? needs + ' needs you' : 'open'}</small>`;
   const next = A.map((a) => a.next_routine).filter(Boolean).sort((a, b) => a.at.localeCompare(b.at))[0];
   $('st-next').innerHTML = next ? `${new Date(next.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}<small>${S.esc(next.name)}</small>` : '—';
+  const feed = [...(o.handoffs || []).map((h) => `<div><b>${S.esc(h.sender)} → ${S.esc(h.receiver)}</b> · ${S.esc(h.title)} · <span class="${h.status === 'done' ? 'ok' : 'k-task'}">${S.esc(h.status)}</span></div>`),
+    ...(o.alerts || []).map((t) => `<div class="w">⚠ ${S.esc(t)}</div>`)];
+  $('feed').hidden = !feed.length; $('feed').innerHTML = feed.join('');
   renderBanner(o);
   $('roster').innerHTML = A.map((a, i) => {
     const live = a.live && a.live.text && a.live.text !== a.status.text ? ` · <span style="color:var(--mint)">live: ${S.esc(a.live.text)}</span>` : '';
-    return `<button class="pill${a.name === state.sel ? ' sel' : ''}" data-agent="${S.esc(a.name)}"><span class="ball" style="${ballStyle(i)}"></span><span><div class="nm">${S.esc(a.title)}</div><div class="st"><b class="k-${a.status.kind}">${S.kindLabel(a.status.kind)}${a.status.kind === 'custom' && a.status.left ? ' · ' + a.status.left : ''}</b> · ${S.esc(a.status.text || 'nothing set')}${live}</div></span></button>`;
+    return `<button class="orow${a.name === state.sel ? ' sel' : ''}" data-agent="${S.esc(a.name)}"><span class="ball" style="${ballStyle(i)}"></span><span style="min-width:0"><div class="nm">${S.esc(a.title)}<span>${S.esc(a.role || '')}</span></div><div class="st"><span class="pdot ${S.esc(a.presence || '')}" title="${S.esc(a.presence || '')}"></span><b class="k-${a.status.kind}">${S.kindLabel(a.status.kind)}${a.status.kind === 'custom' && a.status.left ? ' · ' + a.status.left : ''}</b> · ${S.esc(a.status.text || 'nothing set')}${live}</div></span><span class="tk">${a.tokens_today ? fmtTok(a.tokens_today) : ''}</span></button>`;
   }).join('') || '<div class="empty">No agents found in your Hermes home.</div>';
+  if (state.view === 'statuses') renderStatuses();
   A.forEach((a, i) => { if (!state.planets[a.name]) state.planets[a.name] = PL.make(a.name, S.colors(i), i); });
   renderPanel();
 }
@@ -133,6 +147,13 @@ function renderPanel() {
   } else t.hidden = true;
   $('rp-defs').innerHTML = a.defaults.map((d, k) => `<div class="drow"><span class="txt">${S.esc(d)}</span>${d === a.status.next_default ? '<span class="now">next</span>' : ''}<button data-up="${k}" title="Move up">↑</button><button data-down="${k}" title="Move down">↓</button><button data-del="${k}" title="Remove">×</button></div>`).join('') || '<div class="drow" style="color:var(--dim)">No defaults yet. Add one below.</div>';
   $('rp-where').innerHTML = a.platforms.map((p) => { const w = S.WHERE[p] || [p, 'no', 'no status']; return `<span>${w[0]}</span><span class="${w[1]}">${w[2]}</span>`; }).join('') || '<span class="no">No platforms connected</span><span></span>';
+}
+
+function fmtTok(n) { return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n); }
+function spark(svg, hourly) {
+  const h = new Date().getHours(), pts = hourly.slice(0, h + 1); let acc = 0; const cum = pts.map((v) => (acc += v));
+  const max = Math.max(1, acc), n = Math.max(1, cum.length - 1);
+  svg.innerHTML = cum.length > 1 ? `<polyline fill="none" stroke="#d9b26f" stroke-width="1.6" stroke-linejoin="round" points="${cum.map((v, i) => `${(i / n) * 120},${28 - (v / max) * 26}`).join(' ')}"/>` : '';
 }
 
 // ---------- orbit (canvas) ----------
@@ -279,6 +300,100 @@ function renderHealth() {
   const bad = state.health.filter((c) => c.ok === false).length;
   $('n-health').textContent = bad || '';
   $('health').innerHTML = state.health.map((c) => `<div class="check"><span class="${c.ok ? 'ok' : c.ok === false ? 'pa' : 'no'}">${c.ok ? '✓' : c.ok === false ? '✗' : '○'}</span><span>${S.esc(c.name)}</span><span class="d2">${S.esc(c.detail)}</span></div>`).join('');
+}
+
+// ---------- statuses ----------
+function renderStatuses() {
+  const A = state.agents;
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#statuses')) return;
+  if ([...document.querySelectorAll('[data-qtext]')].some((i) => i.value)) return;
+  $('statuses').innerHTML = '<tr><th>Agent</th><th>Presence</th><th>Showing now</th><th>Custom status</th><th>Defaults</th></tr>' + A.map((a, i) => `<tr>
+    <td><div class="agent" data-agent="${S.esc(a.name)}"><span class="ball" style="width:22px;height:22px;${ballStyle(i)}"></span>${S.esc(a.title)}<span>${S.esc(a.role || '')}</span></div></td>
+    <td><span class="pdot ${S.esc(a.presence || '')}"></span>${S.esc(a.presence || '—')}</td>
+    <td><b class="k-${a.status.kind}">${S.kindLabel(a.status.kind)}${a.status.left ? ' · ' + S.esc(a.status.left) : ''}</b><div style="color:var(--mute);font-size:12.5px">${S.esc(a.status.text || 'nothing set')}</div>${a.live && a.live.text !== a.status.text ? `<div style="color:var(--mint);font-size:11.5px">live: ${S.esc(a.live.text || '—')}</div>` : ''}</td>
+    <td><div class="inl"><input class="input" data-qtext="${S.esc(a.name)}" maxlength="128" placeholder="Type, then Set"><select class="sel" data-qdur="${S.esc(a.name)}"><option value="30m">30m</option><option value="1h">1h</option><option value="2h" selected>2h</option><option value="4h">4h</option><option value="tonight">tonight</option><option value="">no end</option></select><button class="mini-b go" data-qset="${S.esc(a.name)}">Set</button>${a.status.kind === 'custom' ? `<button class="mini-b" data-qclear="${S.esc(a.name)}">Clear</button>` : ''}</div></td>
+    <td><button class="mini-b" data-agent="${S.esc(a.name)}">${a.defaults.length} lines · every ${a.rotate_minutes}m</button></td></tr>`).join('');
+}
+
+// ---------- personas ----------
+function renderPersonas() {
+  const P = state.personas || [];
+  $('n-personas').textContent = '';
+  $('personas').innerHTML = P.map((p) => { const i = state.agents.findIndex((a) => a.name === p.name); return `<div class="pcard glass">
+    <div class="h"><span class="ball" style="${ballStyle(Math.max(0, i))}"></span><div style="flex:1;min-width:0"><h3>${S.esc(p.title)}</h3><input class="role" data-role="${S.esc(p.name)}" value="${S.esc(p.role)}" placeholder="Add a role (e.g. orchestrator)" maxlength="40"></div></div>
+    <div class="meta">${p.model ? `<span class="tag">${S.esc(p.model)}</span>` : ''}${p.platforms.map((x) => `<span class="tag">${S.esc(x)}</span>`).join('')}</div>
+    <pre class="soul">${S.esc(p.soul ? p.soul.slice(0, 900) : 'No SOUL.md yet. Hermes uses its default personality.')}</pre>
+    <div class="btns" style="margin-top:2px"><button class="b b2" data-soul="${S.esc(p.name)}">${p.has_soul ? 'Edit persona' : 'Write a persona'}</button></div></div>`; }).join('') || '<div class="empty">No agents found.</div>';
+}
+async function editSoul(name) {
+  const p = (state.personas || []).find((x) => x.name === name); if (!p) return;
+  state.editing = true;
+  const pending = modal(`${p.title}'s persona`, `<p>This is <code>SOUL.md</code>, the instructions that shape how ${S.esc(p.title)} talks and behaves. The current version is backed up before saving. New conversations use it right away.</p><textarea class="soul-edit" id="soul-text" spellcheck="false"></textarea>`, 'Save persona');
+  $('soul-text').value = p.soul || `# ${p.title}\n\n`;
+  const ok = await pending;
+  const text = ok ? $('soul-text').value : null; state.editing = false;
+  if (!ok) return;
+  try { await call('/api/persona', { agent: name, soul: text }); toast(`${p.title}'s persona saved`); state.personas = await call('/api/personas'); renderPersonas(); } catch (e) { toast('Error: ' + e.message); }
+}
+
+// ---------- usage ----------
+function renderUsage() {
+  const U = state.usage; if (!U) return;
+  const rows = Object.entries(U.agents).sort((a, b) => b[1].today - a[1].today || b[1].week - a[1].week);
+  const maxT = Math.max(1, ...rows.map(([, v]) => v.week)), h = new Date().getHours();
+  const maxH = Math.max(1, ...U.hourly), maxD = Math.max(1, ...U.daily.map((d) => d.tokens));
+  const money = (v) => v ? '$' + (v < 1 ? v.toFixed(3) : v.toFixed(2)) : '—';
+  $('usage').innerHTML = `<div class="ucards"><div class="stat glass"><div class="k">Today</div><div class="v">${fmtTok(U.today)}<small>tokens</small></div></div><div class="stat glass"><div class="k">Last 7 days</div><div class="v">${fmtTok(U.week)}<small>tokens</small></div></div><div class="stat glass"><div class="k">Estimated cost today</div><div class="v">${money(U.cost_today)}<small>as Hermes reports it</small></div></div></div>
+    <div class="twocol"><div class="chart glass"><h3>Today, by hour</h3><div class="bars">${U.hourly.map((v, i) => `<div class="${i === h ? 'now' : ''}" style="height:${(v / maxH) * 100}%;opacity:${i > h ? .25 : 1}" title="${i}:00 · ${fmtTok(v)}"></div>`).join('')}</div><div class="bx"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>11p</span></div></div>
+    <div class="chart glass"><h3>Last 7 days</h3><div class="bars">${U.daily.map((d, i) => `<div class="${i === 6 ? 'now' : ''}" style="height:${(d.tokens / maxD) * 100}%" title="${d.date} · ${fmtTok(d.tokens)}"></div>`).join('')}</div><div class="bx">${U.daily.map((d) => `<span>${new Date(d.date + 'T12:00').toLocaleDateString([], { weekday: 'narrow' })}</span>`).join('')}</div></div></div>
+    <div class="tablewrap glass" style="margin-top:12px"><table><tr><th>Agent</th><th>Today</th><th>7 days</th><th>Sessions today</th><th>Cost today</th><th>Model</th></tr>${rows.map(([n, v]) => { const i = state.agents.findIndex((a) => a.name === n), c = S.colors(Math.max(0, i))[1]; return `<tr><td><b>${S.esc(n[0].toUpperCase() + n.slice(1))}</b></td><td>${fmtTok(v.today)}</td><td style="min-width:160px">${fmtTok(v.week)}<div class="hbar"><i style="width:${(v.week / maxT) * 100}%;background:${c}"></i></div></td><td>${v.sessions_today}</td><td>${money(v.cost_today)}</td><td style="color:var(--mute)">${S.esc(v.model || '—')}</td></tr>`; }).join('') || '<tr><td colspan="6" class="empty">No usage recorded yet.</td></tr>'}</table></div>`;
+}
+
+// ---------- logs ----------
+async function loadLogs() {
+  const q = new URLSearchParams({ source: $('log-source').value || 'gateway', agent: $('log-agent').value, level: $('log-level').value, q: $('log-q').value, lines: 400 });
+  const r = await call('/api/logs?' + q.toString());
+  const src = $('log-source');
+  if (src.options.length !== r.sources.length) src.innerHTML = r.sources.map((x) => `<option${x === r.source ? ' selected' : ''}>${S.esc(x)}</option>`).join('');
+  const ag = $('log-agent');
+  if (ag.options.length !== state.agents.length + 1) ag.innerHTML = '<option value="">All agents</option>' + state.agents.map((a) => `<option value="${S.esc(a.name)}">${S.esc(a.title)}</option>`).join('');
+  const box = $('logs'), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+  box.innerHTML = r.lines.map((l) => { const lv = (l.match(/\b(INFO|WARNING|ERROR|CRITICAL|DEBUG)\b/) || [])[1] || ''; return `<div class="${lv}">${S.esc(l)}</div>`; }).join('') || '<span class="muted">Nothing here yet.</span>';
+  if (atEnd) box.scrollTop = box.scrollHeight;
+}
+['log-source', 'log-agent', 'log-level'].forEach((id) => $(id).addEventListener('change', () => loadLogs().catch(() => {})));
+$('log-q').addEventListener('input', () => { clearTimeout(loadLogs.t); loadLogs.t = setTimeout(() => loadLogs().catch(() => {}), 300); });
+
+// ---------- settings ----------
+const PRES = [['online', 'Online (green)'], ['idle', 'Idle (moon)'], ['dnd', 'Do not disturb'], ['invisible', 'Invisible']];
+function renderSettings() {
+  const st = state.settings; if (!st) return;
+  const ring = (n) => (st.orbit.inner || []).includes(n) ? 'inner' : (st.orbit.middle || []).includes(n) ? 'middle' : (st.orbit.outer || []).includes(n) ? 'outer' : '';
+  const opt = (list, v) => list.map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${t}</option>`).join('');
+  $('settings').innerHTML = `
+  <div class="sset glass"><h3>Presence</h3><p>The dot next to each bot's name on Discord. Agents show “working” while they use tools and for a while after, then switch to “not working”.</p>
+    <div class="frow"><span>While working</span><select class="sel" data-set="presence.working">${opt(PRES, st.presence.working)}</select></div>
+    <div class="frow"><span>When not working</span><select class="sel" data-set="presence.idle">${opt(PRES, st.presence.idle)}</select></div>
+    <div class="frow"><span>Switch after</span><span><input class="input small" type="number" min="0" max="1440" data-set="presence.idle_after" value="${st.presence.idle_after}"> minutes without activity</span></div></div>
+  <div class="sset glass"><h3>Default statuses</h3><p>How often each agent moves to its next default line. Each agent can override this in its status drawer.</p>
+    <div class="frow"><span>Rotate every</span><span><input class="input small" type="number" min="1" max="1440" data-set="rotate_minutes" value="${st.rotate_minutes}"> minutes</span></div></div>
+  <div class="sset glass"><h3>Orbit</h3><p>Which ring each agent sits on. Auto puts the first agents in the core.</p>
+    <div class="ringgrid">${st.agents.map((n) => `<label>${S.esc(n[0].toUpperCase() + n.slice(1))}<select class="sel" data-ring="${S.esc(n)}">${opt([['', 'Auto'], ['inner', 'Core'], ['middle', 'Specialists'], ['outer', 'Watch & guests']], ring(n))}</select></label>`).join('')}</div></div>
+  <div class="sset glass"><h3>Handoffs</h3><p>The folder where your agents leave work for each other (markdown files).</p>
+    <div class="frow"><span>Handoffs folder</span><input class="input small" data-set="handoffs_dir" value="${S.esc(st.handoffs_dir)}" placeholder="e.g. ~/.hermes/shared/handoffs"></div></div>
+  <div class="sset glass"><h3>Status service</h3><p>The background service that puts statuses on Discord and Telegram and serves the phone app.</p>
+    <div class="btns" style="max-width:520px"><button class="b b1" id="takeover2">Hand control to Orrery / repair</button></div>
+    <div class="frow" style="margin-top:12px"><span>Version</span><span>Orrery ${S.esc(st.version)} · phone/web API on 127.0.0.1:${st.api_port}</span></div></div>
+  <div class="btns" style="max-width:360px"><button class="b b1" id="save-settings">Save settings</button></div>`;
+}
+async function saveSettings() {
+  const body = { presence: {}, orbit: { inner: [], middle: [], outer: [] } };
+  document.querySelectorAll('[data-set]').forEach((el) => { const k = el.dataset.set; if (k.startsWith('presence.')) body.presence[k.slice(9)] = el.value; else body[k] = el.type === 'number' ? parseInt(el.value, 10) : el.value; });
+  document.querySelectorAll('[data-ring]').forEach((el) => { if (el.value) body.orbit[el.value].push(el.dataset.ring); });
+  try { state.settings = await call('/api/settings', body); state.settingsDirty = false; toast('Settings saved'); renderSettings(); refresh(); } catch (e) { toast('Error: ' + e.message); }
+}
+
+function renderPhone() {
   const ph = state.phone, box = $('phone');
   if (!ph || state.coreInfo.web) { box.hidden = true; return; }
   box.hidden = false;
@@ -290,7 +405,7 @@ function renderHealth() {
   } else {
     box.innerHTML = `<h3>Use Orrery on your phone</h3>The phone app at <code>${S.esc(web)}</code> connects to this computer privately through <b>Tailscale</b>.
       <ol style="margin:8px 0 0;padding-left:18px"><li>Install Tailscale on this computer and your phone, signed in to the same account.</li><li>Run <code>tailscale serve --bg ${ph.port}</code></li><li>Come back here and copy your phone link.</li></ol>
-      ${ph.daemon_api ? '' : '<div class="pa" style="margin-top:8px">The status service isn\'t running yet, so there\'s nothing for the phone to connect to. Use “Hand control to Orrery” on the System page first.</div>'}`;
+      ${ph.daemon_api ? '' : '<div class="pa" style="margin-top:8px">The status service isn\'t running yet, so there\'s nothing for the phone to connect to. Use “Hand control to Orrery” above first.</div>'}`;
   }
 }
 
@@ -318,6 +433,19 @@ async function takeOver() {
 }
 
 // ---------- actions ----------
+async function quickSet(name) {
+  const t = document.querySelector(`[data-qtext="${CSS.escape(name)}"]`), d = document.querySelector(`[data-qdur="${CSS.escape(name)}"]`);
+  const text = t.value.trim(); if (!text) return toast('Type a status first');
+  try { await call('/api/status', { agent: name, text, for: d.value }); t.value = ''; t.blur(); toast('Status set'); await refresh(); } catch (e) { toast('Error: ' + e.message); }
+}
+async function bulk(set) {
+  const text = $('bulk-text').value.trim(), dur = $('bulk-dur').value;
+  if (set && !text) return toast('Type a status first');
+  try {
+    for (const a of state.agents) await call(set ? '/api/status' : '/api/clear', set ? { agent: a.name, text, for: dur } : { agent: a.name });
+    $('bulk-text').value = ''; toast(set ? `Set for all ${state.agents.length} agents` : 'Cleared every custom status'); await refresh();
+  } catch (e) { toast('Error: ' + e.message); }
+}
 function select(name) { state.sel = name; state.open = true; renderSystem(); }
 function closePanel() { state.open = false; renderPanel(); }
 function current() { return state.agents.find((a) => a.name === state.sel); }
@@ -325,19 +453,29 @@ async function saveDefaults(list) { const a = current(); await call('/api/defaul
 function setRail(mini) { $('app').classList.toggle('mini', mini); store.set('orrery.rail', mini ? 'mini' : 'full'); }
 setRail(store.get('orrery.rail') === 'mini');
 
+document.addEventListener('change', (e) => {
+  if (e.target.closest('#settings')) state.settingsDirty = true;
+  const r = e.target.closest('[data-role]');
+  if (r) call('/api/persona', { agent: r.dataset.role, role: r.value }).then(() => { toast('Role saved'); refresh(); }).catch((err) => toast('Error: ' + err.message));
+});
 document.addEventListener('click', async (e) => {
   const nav = e.target.closest('.nav');
   if (nav) {
     document.querySelectorAll('.nav').forEach((n) => n.classList.toggle('on', n === nav));
     state.view = nav.dataset.view;
     document.querySelectorAll('.view').forEach((v) => v.classList.toggle('on', v.id === 'view-' + state.view));
-    if (state.view !== 'system') closePanel();
     loadView(state.view);
     return;
   }
   if (e.target.closest('#collapse')) return setRail(!$('app').classList.contains('mini'));
   if (e.target.closest('#rp-close')) return closePanel();
-  if (e.target.closest('#takeover')) return takeOver();
+  if (e.target.closest('#takeover') || e.target.closest('#takeover2')) return takeOver();
+  if (e.target.closest('#save-settings')) return saveSettings();
+  const sb = e.target.closest('[data-soul]'); if (sb) return editSoul(sb.dataset.soul);
+  if (e.target.closest('#bulk-set')) return bulk(true);
+  if (e.target.closest('#bulk-clear')) return bulk(false);
+  const qs = e.target.closest('[data-qset]'); if (qs) return quickSet(qs.dataset.qset);
+  const qc = e.target.closest('[data-qclear]'); if (qc) { try { await call('/api/clear', { agent: qc.dataset.qclear }); toast('Cleared'); await refresh(); } catch (err) { toast('Error: ' + err.message); } return; }
   if (e.target.closest('#forget')) return window.orrery.forget && window.orrery.forget();
   const cp = e.target.closest('#copy-phone');
   if (cp) { try { await navigator.clipboard.writeText(cp.dataset.link); toast('Phone link copied. Send it to yourself and open it on your phone.'); } catch (_) { toast('Couldn\'t copy'); } return; }
@@ -366,6 +504,7 @@ document.addEventListener('click', async (e) => {
 });
 $('rp-text').addEventListener('input', () => { $('rp-count').textContent = `${$('rp-text').value.length} / 128`; });
 $('rp-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('rp-set').click(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.qtext) quickSet(e.target.dataset.qtext); if (e.key === 'Enter' && e.target.id === 'bulk-text') bulk(true); });
 $('rp-add').addEventListener('keydown', async (e) => {
   if (e.key !== 'Enter' || !e.target.value.trim()) return;
   const a = current(); if (!a) return;
