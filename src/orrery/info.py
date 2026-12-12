@@ -1,0 +1,150 @@
+"""Read-only views: routines, handoffs, health. Missing pieces are simply skipped."""
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import List, Optional
+
+from .agents import Agent, discover
+from .paths import hermes_home, orrery_home
+from .util import read_json
+
+
+# ---------- config ----------
+def config() -> dict:
+    return read_json(orrery_home() / "config.json", default={}) or {}
+
+
+# ---------- routines ----------
+@dataclass
+class Routine:
+    agent: str
+    id: str
+    name: str
+    schedule: str
+    enabled: bool
+    next_run: Optional[datetime]
+    last_run: Optional[datetime]
+    last_status: str
+    deliver: str
+    gated: bool
+
+
+def _dt(v) -> Optional[datetime]:
+    try:
+        return datetime.fromisoformat(v).astimezone().replace(tzinfo=None) if v else None
+    except (TypeError, ValueError):
+        return None
+
+
+def routines(agents: Optional[List[Agent]] = None) -> List[Routine]:
+    out = []
+    for a in agents or discover():
+        for j in a.cron_jobs():
+            if not isinstance(j, dict):
+                continue
+            sch = j.get("schedule_display") or (j.get("schedule") or {}).get("display") or str(j.get("schedule", ""))
+            out.append(Routine(a.name, str(j.get("id", "")), j.get("name") or "(unnamed)", sch,
+                               bool(j.get("enabled", True)) and j.get("state") != "paused",
+                               _dt(j.get("next_run_at")), _dt(j.get("last_run_at")),
+                               j.get("last_status") or "", str(j.get("deliver") or ""), bool(j.get("script"))))
+    out.sort(key=lambda r: (r.next_run is None, r.next_run or datetime.max))
+    return out
+
+
+# ---------- handoffs ----------
+@dataclass
+class Handoff:
+    id: str
+    sender: str
+    receiver: str
+    title: str
+    status: str
+    created: str
+    path: Path
+
+
+def handoffs_dir() -> Optional[Path]:
+    c = config().get("handoffs_dir")
+    if c:
+        return Path(c).expanduser()
+    bridge = read_json(hermes_home() / "shared" / "handoff-bridge.json", default={}) or {}
+    if bridge.get("vault"):
+        p = Path(bridge["vault"]).expanduser() / "_System" / "Handoffs"
+        if p.is_dir():
+            return p
+    return None
+
+
+def _front(text: str) -> dict:
+    m = re.match(r"---\n(.*?)\n---", text, re.S)
+    out = {}
+    if m:
+        for line in m.group(1).splitlines():
+            if ":" in line:
+                k, v = line.split(":", 1)
+                out[k.strip()] = v.strip().strip('"')
+    return out
+
+
+def handoffs(limit: int = 50) -> List[Handoff]:
+    d = handoffs_dir()
+    if not d:
+        return []
+    files = sorted(list(d.glob("H-*.md")) + list((d / "Done").glob("H-*.md")), key=lambda p: p.stat().st_mtime, reverse=True)
+    out = []
+    for p in files[:limit]:
+        try:
+            t = p.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        f = _front(t)
+        title = f.get("title") or next((l.lstrip("# ").strip() for l in t.splitlines() if l.startswith("# ")), p.stem)
+        out.append(Handoff(p.stem, f.get("from", "?"), f.get("to", "?"), title, f.get("status", "open"),
+                           f.get("created", ""), p))
+    return out
+
+
+# ---------- health ----------
+@dataclass
+class Check:
+    name: str
+    ok: Optional[bool]   # None = unknown / not set up
+    detail: str
+
+
+def health() -> List[Check]:
+    from .daemon import heartbeat
+    checks = [Check("Hermes home", hermes_home().is_dir(), str(hermes_home()))]
+    agents = discover()
+    checks.append(Check("Agents found", bool(agents), ", ".join(a.name for a in agents) or "none"))
+    hermes = shutil.which("hermes")
+    checks.append(Check("hermes command", bool(hermes), hermes or "not on PATH"))
+    if hermes:
+        try:
+            r = subprocess.run([hermes, "gateway", "status"], capture_output=True, text=True, timeout=12)
+            txt = (r.stdout + r.stderr).lower()
+            up = r.returncode == 0 and ("running" in txt or "online" in txt or "active" in txt)
+            checks.append(Check("Gateway", up, "running" if up else "not running (or status unknown)"))
+        except Exception:
+            checks.append(Check("Gateway", None, "couldn't ask hermes"))
+    b = heartbeat()
+    checks.append(Check("Status daemon", b["alive"] if b else None,
+                        f"last tick {b['seen']}" if b else "not started (orrery daemon)"))
+    try:
+        import discord  # noqa: F401
+        checks.append(Check("discord.py", True, "installed"))
+    except ImportError:
+        checks.append(Check("discord.py", None, "not installed: Discord statuses off"))
+    for a in agents:
+        if (a.home / "plugins" / "live-status").is_dir():
+            checks.append(Check(f"{a.name}: old live-status plugin", None,
+                                "present — fine if disabled; if it's on, it fights Orrery over the status"))
+    d = handoffs_dir()
+    checks.append(Check("Handoffs folder", True if d else None,
+                        str(d) if d else "optional: set handoffs_dir in ~/.hermes/orrery/config.json"))
+    return checks

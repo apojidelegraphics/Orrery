@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orrery — see and steer your Hermes agents</title>
+<meta name="description" content="Orrery is a terminal app and a desktop app for running a team of Hermes agents across Discord, Telegram, iMessage and more.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a0d14;--panel:#10141f;--line:#222941;--text:#ebe8e0;--mute:#8b91a5;--red:#d9b26f;--ok:#7fe0c2;--warn:#ffbf69}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1200px 800px at 50% 0%,#141c2e,var(--bg) 60%) fixed;color:var(--text);font:16px/1.6 Inter,-apple-system,sans-serif}
+a{color:#fff}.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+nav{display:flex;align-items:center;gap:12px;padding:22px 0}.logo{display:flex;align-items:center;gap:10px;font:30px/1 'Instrument Serif',Georgia,serif}
+.mark{width:30px;height:30px;border-radius:9px;background:conic-gradient(from 210deg,var(--red),#ff8a3d,var(--red));display:grid;place-items:center}.mark i{width:11px;height:11px;border:2.5px solid var(--bg);border-radius:3px;transform:rotate(45deg)}
+nav .links{margin-left:auto;display:flex;gap:20px;font-size:14px}nav .links a{color:var(--mute);text-decoration:none}
+.hero{padding:70px 0 40px;text-align:center}.pill{display:inline-block;font-size:12px;font-weight:700;color:var(--red);border:1px solid rgba(217,178,111,.45);background:rgba(217,178,111,.08);padding:4px 12px;border-radius:99px}
+h1{font:400 clamp(44px,7vw,84px)/1 'Instrument Serif',Georgia,serif;margin:20px 0 16px;letter-spacing:-.5px}h1 em{font-style:italic;color:#f0d39a}
+.lead{color:var(--mute);font-size:19px;max-width:680px;margin:0 auto}
+.cta{display:flex;gap:12px;justify-content:center;margin-top:28px}.btn{padding:12px 20px;border-radius:11px;font-weight:800;text-decoration:none}.b1{background:var(--red);color:#1a1408}.b2{border:1px solid var(--line);color:var(--text)}
+code,.mono{font-family:"JetBrains Mono",monospace}.install{margin:26px auto 0;display:inline-block;background:var(--panel);border:1px solid var(--line);padding:10px 16px;border-radius:10px;font-size:14px;color:var(--mute)}
+.shot{margin:44px 0 0;border-radius:16px;border:1px solid var(--line);overflow:hidden;box-shadow:0 30px 90px rgba(217,178,111,.08)}.shot img{display:block;width:100%}
+.cap{text-align:center;color:var(--mute);font-size:14px;margin-top:10px}
+section{padding:70px 0 10px}h2{font:400 40px/1.1 'Instrument Serif',Georgia,serif;margin:0 0 8px}.sub{color:var(--mute);margin:0 0 28px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}.card b{display:block;margin-bottom:4px}.card p{margin:0;color:var(--mute);font-size:14px}.ic{color:var(--red);font-size:20px}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:14px}th,td{padding:11px 14px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--mute);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+.y{color:var(--ok)}.p{color:var(--warn)}.n{color:#666}
+.arch{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;font-size:13.5px;line-height:1.5;color:#cfcfd8;overflow:auto;white-space:pre}
+footer{padding:60px 0;color:var(--mute);font-size:13px;text-align:center}
+@media(max-width:800px){.grid{grid-template-columns:1fr}nav .links{display:none}}
+</style></head><body>
+<div class="wrap">
+<nav><div class="logo"><svg width="30" height="30" viewBox="0 0 30 30"><circle cx="15" cy="15" r="13" fill="none" stroke="#d9b26f"/><circle cx="15" cy="15" r="7.5" fill="none" stroke="#d9b26f" stroke-opacity=".55"/><circle cx="15" cy="15" r="3" fill="#f0d39a"/><circle cx="26.3" cy="8.5" r="2.4" fill="#8fb8ff"/><circle cx="10" cy="20.3" r="1.7" fill="#7fe0c2"/></svg>Orrery</div><div class="links"><a href="#features">Features</a><a href="#platforms">Platforms</a><a href="#how">How it works</a><a href="app.html">Live preview</a><a href="https://github.com/apojidelegraphics/orrery">GitHub</a></div></nav>
+<div class="hero"><span class="pill">v0.1 preview · by Apoji Delegraphics</span>
+<h1>Every agent,<br>in <em>orbit</em>.</h1>
+<p class="lead">Orrery is a terminal app and a desktop app for running a team of <a href="https://github.com/NousResearch/hermes-agent">Hermes</a> agents. Statuses, handoffs, routines, costs and health, across Discord, Telegram, iMessage and more, all in one place.</p>
+<div class="cta"><a class="btn b1" href="app.html">Open the live preview</a><a class="btn b2" href="terminal.html">Terminal preview</a><a class="btn b2" href="terminal-orbit.html">Terminal orbit</a></div>
+<div class="install mono">macOS · Windows · Linux &nbsp;·&nbsp; <a href="https://github.com/apojidelegraphics/orrery/releases" style="color:#f0d39a">download v0.1</a></div>
+<div class="shot"><img src="assets/app.png" alt="Orrery desktop app showing agent cards and a status editor"></div><div class="cap">The desktop app. Your agents orbit you: core helpers close in, specialists in the middle, watchers and guests on the edge. Working planets leave trails and pulse, running tasks become moons, and a gold ring counts down a custom status.</div>
+<div class="shot"><img src="assets/tui-statuses.png" alt="Orrery terminal app"></div><div class="cap">The terminal app. Same data, keyboard-driven, and it works over SSH.</div>
+<div class="shot"><img src="assets/tui-orbit.png" alt="Orrery terminal orbit view"></div><div class="cap">The orbit view in the terminal: <code>orrery orbit</code>. Planets drift while agents work, and a dashed arc shows a live handoff.</div>
+</div>
+
+<section id="features"><h2>What you can finally see</h2><p class="sub">The stuff that's normally buried in config files, logs and chat channels.</p>
+<div class="grid">
+<div class="card"><div class="ic">◐</div><b>Statuses</b><p>Edit each agent's rotating default statuses, or set a custom one for 30m, 2h or until tonight. When it runs out, the agent goes back to its defaults.</p></div>
+<div class="card"><div class="ic">⇄</div><b>Real handoffs</b><p>A board of tasks agents pass to each other: open, done or declined, with the whole trail.</p></div>
+<div class="card"><div class="ic">◷</div><b>Routines & cost</b><p>Every scheduled job on one calendar, with tokens per run, so a runaway routine never surprises you again.</p></div>
+<div class="card"><div class="ic">✎</div><b>Personas</b><p>Edit each agent's persona and rules side by side. Every save is backed up, and you can restart the gateway in one click.</p></div>
+<div class="card"><div class="ic">♥</div><b>Health</b><p>Gateway, platform connections, background helpers and backups, green or red at a glance.</p></div>
+<div class="card"><div class="ic">🛡</div><b>Guest guard</b><p>Let a public agent talk to anyone without leaking your memory, tools or files. It checks who's talking and where.</p></div>
+</div></section>
+
+<section id="platforms"><h2>Works where your agents live</h2><p class="sub">Anything Hermes can connect to shows up automatically. Some platforms support more than others.</p>
+<table><tr><th>Platform</th><th>See activity</th><th>Live status</th><th>Handoffs & routines</th><th>Notes</th></tr>
+<tr><td><b>Discord</b></td><td class="y">✓</td><td class="y">✓ bot activity</td><td class="y">✓</td><td>Full support, the first one built</td></tr>
+<tr><td><b>Telegram</b></td><td class="y">✓</td><td class="y">✓ bot bio</td><td class="y">✓</td><td>Bot description updates</td></tr>
+<tr><td><b>iMessage</b></td><td class="y">✓</td><td class="n">—</td><td class="y">✓</td><td>Through BlueBubbles on a Mac</td></tr>
+<tr><td><b>Slack</b></td><td class="y">✓</td><td class="p">~ away/active</td><td class="y">✓</td><td>Presence only</td></tr>
+<tr><td>WhatsApp · Signal · Matrix · Teams · Email · SMS…</td><td class="y">✓</td><td class="n">—</td><td class="y">✓</td><td>Whatever Hermes supports</td></tr></table></section>
+
+<section id="how"><h2>How it works</h2><p class="sub">One core, two apps. Your data never leaves your machine unless you choose to.</p>
+<div class="arch mono">   ┌──────────────────────── orrery core ──────────────────────────┐
+   │  reads your Hermes home: profiles, routines, plugins, logs      │
+   │  statuses · handoffs · usage · health · personas (backed up)    │
+   │  local API on 127.0.0.1, token-protected, never shows secrets   │
+   └───────────────┬──────────────────────────────┬──────────────────┘
+                   │                              │
+        orrery (terminal app)          Orrery (desktop app)
+        works over SSH                 Mac · Windows · Linux
+                                       + a tab inside `hermes dashboard`
+
+   Check in from anywhere: share the core privately over Tailscale,
+   then open this site's app on your phone. Nothing is public.</div></section>
+
+<section><h2>Add-ons</h2><p class="sub">Optional pieces you can switch on. All of them are tested on a real team of agents first.</p>
+<div class="grid">
+<div class="card"><b>Live status</b><p>Agents update their own status while they work.</p></div>
+<div class="card"><b>Team handoff</b><p>Turns "ask another agent" into a visible task card plus a ping in the right channel.</p></div>
+<div class="card"><b>Routine gate</b><p>Skips expensive routines when there's nothing new to do, and costs 0 tokens when it skips.</p></div>
+<div class="card"><b>Guest guard</b><p>Keeps a public agent's memory and tools locked to what's safe.</p></div>
+<div class="card"><b>Greeter</b><p>Welcomes new members in your server.</p></div>
+<div class="card"><b>Vault sync & backup</b><p>Keeps an Obsidian vault in step with agent memory, backed up with Git.</p></div>
+</div></section>
+<footer>Orrery · an Apoji Delegraphics project · MIT · Not affiliated with Nous Research.</footer>
+</div></body></html>

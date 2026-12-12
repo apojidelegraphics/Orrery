@@ -1,0 +1,13 @@
+name: orrery-agent
+version: 0.1.0
+description: Lets an agent report what it's doing to Orrery (set_status tool + automatic "working on…" while it uses tools).
+manifest_version: 1
+author: Apoji Delegraphics
+license: MIT
+homepage: https://github.com/apojidelegraphics/orrery
+kind: standalone
+capabilities: []
+provides_tools:
+  - set_status
+requires_env: []
+python_dependencies: []

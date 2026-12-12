@@ -1,0 +1,140 @@
+"""Keeps each agent's status showing on its platforms.
+
+Discord  -> the bot's custom status (needs discord.py; `pip install "orrery-agents[discord]"`)
+Telegram -> the bot's short description (plain HTTPS, no extra packages)
+Only sends an update when the text actually changes. Tokens are read from each
+profile's .env and are never printed or written anywhere.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime
+from typing import Dict, Optional
+
+from . import store
+from .agents import Agent, discover
+from .paths import orrery_home
+from .util import write_json
+
+log = logging.getLogger("orrery.daemon")
+TICK = 20
+
+
+def _setup_logging() -> None:
+    fh = logging.FileHandler(orrery_home() / "daemon.log")
+    fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    root = logging.getLogger("orrery")
+    root.setLevel(logging.INFO)
+    root.addHandler(fh)
+    root.addHandler(logging.StreamHandler())
+
+
+class TelegramSync:
+    def __init__(self, agent: Agent, token: str):
+        self.agent, self._token, self.last, self.last_at = agent, token, None, 0.0
+
+    def _call(self, text: str) -> bool:
+        url = f"https://api.telegram.org/bot{self._token}/setMyShortDescription"
+        body = urllib.parse.urlencode({"short_description": text[:120]}).encode()
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, data=body), timeout=15) as r:
+                return json.loads(r.read().decode()).get("ok", False)
+        except Exception as e:  # never include the URL: it contains the token
+            log.warning("%s: telegram update failed (%s)", self.agent.name, type(e).__name__)
+            return False
+
+    async def push(self, text: str) -> None:
+        if text == self.last or time.time() - self.last_at < 60:
+            return
+        ok = await asyncio.get_running_loop().run_in_executor(None, self._call, text)
+        if ok:
+            self.last, self.last_at = text, time.time()
+            log.info("%s: telegram -> %s", self.agent.name, text)
+
+
+class DiscordSync:
+    def __init__(self, agent: Agent, token: str):
+        import discord  # optional dependency
+        self.discord = discord
+        self.agent, self._token, self.last = agent, token, None
+        self.client = discord.Client(intents=discord.Intents.none())
+        self.ready = asyncio.Event()
+
+        @self.client.event
+        async def on_ready():
+            self.ready.set()
+            self.last = None
+            log.info("%s: discord connected as %s", agent.name, self.client.user)
+
+    async def start(self) -> None:
+        try:
+            await self.client.start(self._token)
+        except Exception as e:
+            log.warning("%s: discord connection failed (%s)", self.agent.name, type(e).__name__)
+
+    async def push(self, text: str) -> None:
+        if not self.ready.is_set() or text == self.last:
+            return
+        try:
+            act = self.discord.CustomActivity(name=text) if text else None
+            await self.client.change_presence(activity=act, status=self.discord.Status.online)
+            self.last = text
+            log.info("%s: discord -> %s", self.agent.name, text or "(cleared)")
+        except Exception as e:
+            log.warning("%s: discord presence failed (%s)", self.agent.name, type(e).__name__)
+
+
+async def run(only: Optional[list] = None, platforms: Optional[list] = None, once: bool = False) -> None:
+    _setup_logging()
+    agents = [a for a in discover() if not only or a.name in only]
+    syncs: Dict[str, list] = {}
+    tasks = []
+    for a in agents:
+        env = a.env()
+        lst = []
+        if "discord" in a.platforms and (not platforms or "discord" in platforms) and env.get("DISCORD_BOT_TOKEN"):
+            try:
+                d = DiscordSync(a, env["DISCORD_BOT_TOKEN"])
+                tasks.append(asyncio.create_task(d.start()))
+                lst.append(d)
+            except ImportError:
+                log.warning("discord.py isn't installed; Discord statuses are off (pip install 'orrery-agents[discord]')")
+        if "telegram" in a.platforms and (not platforms or "telegram" in platforms) and env.get("TELEGRAM_BOT_TOKEN"):
+            lst.append(TelegramSync(a, env["TELEGRAM_BOT_TOKEN"]))
+        del env
+        if lst:
+            syncs[a.name] = lst
+    log.info("orrery daemon: %d agents, %d connections", len(syncs), sum(len(v) for v in syncs.values()))
+    beat_path = orrery_home() / "daemon.json"
+    while True:
+        store.prune_expired()
+        data = store.load()
+        beat = {"pid": os.getpid(), "at": time.time(), "agents": {}}
+        for name, lst in syncs.items():
+            st = store.resolve(name, data=data)
+            for s in lst:
+                await s.push(st.text)
+            beat["agents"][name] = {"kind": st.kind, "text": st.text,
+                                    "platforms": [type(s).__name__.replace("Sync", "").lower() for s in lst]}
+        write_json(beat_path, beat)
+        if once:
+            break
+        await asyncio.sleep(TICK)
+    for t in tasks:
+        t.cancel()
+
+
+def heartbeat() -> Optional[dict]:
+    from .util import read_json
+    b = read_json(orrery_home() / "daemon.json", default=None)
+    if not b:
+        return None
+    b["alive"] = time.time() - float(b.get("at", 0)) < TICK * 4
+    b["seen"] = datetime.fromtimestamp(float(b.get("at", 0))).strftime("%H:%M:%S")
+    return b

@@ -1,0 +1,36 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Orrery — terminal preview</title>
+<style>
+body{margin:0;background:radial-gradient(900px 600px at 50% 30%,#141c2e,#0a0d14);display:grid;place-items:center;min-height:100vh;font-family:-apple-system,sans-serif}
+.win{width:1080px;border-radius:12px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.6);border:1px solid #222941}
+.tb{background:#151a27;height:34px;display:flex;align-items:center;gap:8px;padding:0 12px;color:#999;font-size:12px}
+.tb i{width:12px;height:12px;border-radius:50%;display:inline-block}.tb span{margin-left:auto;margin-right:auto}
+pre{margin:0;background:#0b0f18;color:#dcd9d0;font:13.5px/1.42 "JetBrains Mono","SF Mono",Menlo,monospace;padding:16px 18px;white-space:pre}
+.r{color:#d9b26f}.r2{color:#f0d39a}.g{color:#7fe0c2}.y{color:#ffbf69}.b{color:#8fb8ff}.m{color:#6f7690}.v{color:#f29bb0}.w{color:#fff;font-weight:700}.inv{background:#d9b26f;color:#1a1408;font-weight:700}.sel{background:#1b2233}
+</style></head><body><div class="win"><div class="tb"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span>orrery — 120×38</span></div>
+<pre><span class="r">◎</span> <span class="w">orrery</span> <span class="m">v0.1 · studio-mac</span>      <span class="g">●</span> Discord  <span class="g">●</span> Telegram  <span class="y">●</span> iMessage  <span class="m">○ Slack</span>      gateway <span class="g">online 6h12m</span>   tokens <span class="w">412k</span><span class="m">/2.0M</span>
+
+ <span class="inv"> 1 Agents </span>  2 Statuses   3 Handoffs <span class="y">(3)</span>   4 Routines   5 Personas   6 Usage   7 Logs   8 Health <span class="y">!</span>
+
+<span class="m">── Agents ─────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+   <span class="m">AGENT       ROLE           PLATFORMS   STATUS                                                   TOKENS  NEXT</span>
+   Atlas       Orchestrator   DC TG       <span class="b">&gt; working</span>  Splitting the release checklist…                 42k  Mon 08:30
+<span class="sel"> <span class="r">›</span> Juniper     Coding         DC TG iM    <span class="r2">* custom </span>  Deep work on the 2.0 build   <span class="m">(1h48m left)</span>        87k  —        </span>
+   Archive     Memory         DC          <span class="m">· default</span>  Every note in its place                           9k  21:00
+   Mira        Assistant      DC TG iM    <span class="m">· default</span>  Polishing tomorrow's briefing                    61k  07:00
+   Wren        News           DC TG       <span class="b">&gt; working</span>  Scanning 14 feeds for the evening…              118k  07:15
+   Sentinel    Security       DC          <span class="m">· default</span>  Perimeter secure                                 14k  09:00
+   Guest <span class="v">[g]</span>   Public         DC TG       <span class="m">· default</span>  Come say hi in #lounge                            3k  —
+
+<span class="m">── Juniper › status ─────────────────────────────────────    ── Activity ──────────────────────────────────────────</span>
+   Custom   <span class="w">Deep work on the 2.0 build</span><span class="r">▌</span>                     <span class="m">16:42</span> <span class="b">&lt;&gt;</span> Atlas → Juniper   handoff: fix flaky CI
+   For      30m  1h  <span class="inv"> 2h </span>  4h  tonight  <span class="m">[t] pick</span>            <span class="m">16:40</span> <span class="r2">* </span> Juniper   custom status set (2h)
+   Then     <span class="m">back to defaults · rotate every 20m</span>             <span class="m">16:31</span> <span class="g">+ </span> Wren → Archive   handoff done (3 notes)
+                                                            <span class="m">16:05</span> <span class="v">g </span> Guest   public mode · memory write blocked
+   Defaults <span class="m">a add · e edit · d delete · J/K move</span>            <span class="m">15:58</span> <span class="y">! </span> iMessage relay   no heartbeat for 14m
+     1  Reading the code                                    <span class="m">15:00</span> <span class="m">o </span> Archive   Vault Sync skipped · 0 tok
+     2  Thinking in diffs                                   <span class="m">14:12</span> <span class="b">&gt; </span> Wren   routine "Evening digest" started
+     3  Watching the tests                                  
+   Shows on  <span class="g">Discord ✓</span>  <span class="g">Telegram ✓</span>  <span class="y">Slack ~</span>  <span class="m">iMessage —</span>     
+
+<span class="m">───────────────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+ <span class="r">enter</span> set  <span class="r">c</span> clear  <span class="r">tab</span> panel  <span class="r">/</span> search  <span class="r">r</span> restart gateway  <span class="r">?</span> help  <span class="r">q</span> quit    <span class="m">$ orrery status juniper "Deep work" --for 2h</span></pre></div></body></html>
