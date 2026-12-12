@@ -23,9 +23,9 @@ classifiers = [
 dependencies = ["textual>=0.58", "rich>=13"]
 
 [project.urls]
-Homepage = "https://apojidelegraphics.github.io/orrery/"
-Source = "https://github.com/apojidelegraphics/orrery"
-Issues = "https://github.com/apojidelegraphics/orrery/issues"
+Homepage = "https://apojidelegraphics.github.io/Orrery/"
+Source = "https://github.com/apojidelegraphics/Orrery"
+Issues = "https://github.com/apojidelegraphics/Orrery/issues"
 
 [project.optional-dependencies]
 discord = ["discord.py>=2.3"]

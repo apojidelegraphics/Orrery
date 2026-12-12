@@ -4,7 +4,7 @@ description: Lets an agent report what it's doing to Orrery (set_status tool + a
 manifest_version: 1
 author: Apoji Delegraphics
 license: MIT
-homepage: https://github.com/apojidelegraphics/orrery
+homepage: https://github.com/apojidelegraphics/Orrery
 kind: standalone
 capabilities: []
 provides_tools:

@@ -74,4 +74,4 @@ jobs:
             - Windows: `orrery-windows-x86_64.exe`
 
             macOS: the first time, run `xattr -d com.apple.quarantine ./orrery-macos-*` (the build isn't notarized yet).
-            Or install from source with `pipx install "git+https://github.com/apojidelegraphics/orrery#egg=orrery-agents[discord]"`.
+            Or install from source with `pipx install "git+https://github.com/apojidelegraphics/Orrery#egg=orrery-agents[discord]"`.

@@ -8,14 +8,14 @@ See and steer a team of <a href="https://github.com/NousResearch/hermes-agent">H
 Works with Discord, Telegram, iMessage and everything else Hermes connects to.</p>
 
 <p align="center">
-  <a href="https://github.com/apojidelegraphics/orrery/actions/workflows/tests.yml"><img src="https://github.com/apojidelegraphics/orrery/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
-  <a href="https://github.com/apojidelegraphics/orrery/releases"><img src="https://img.shields.io/github/v/release/apojidelegraphics/orrery?include_prereleases&color=d9b26f" alt="release"></a>
+  <a href="https://github.com/apojidelegraphics/Orrery/actions/workflows/tests.yml"><img src="https://github.com/apojidelegraphics/Orrery/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
+  <a href="https://github.com/apojidelegraphics/Orrery/releases"><img src="https://img.shields.io/github/v/release/apojidelegraphics/orrery?include_prereleases&color=d9b26f" alt="release"></a>
   <img src="https://img.shields.io/badge/macOS%20·%20Windows%20·%20Linux-8fb8ff" alt="platforms">
   <img src="https://img.shields.io/badge/python-3.9%2B-7fe0c2" alt="python">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-b9a4ff" alt="MIT"></a>
 </p>
 
-<p align="center"><a href="https://apojidelegraphics.github.io/orrery/">Website</a> · <a href="https://apojidelegraphics.github.io/orrery/app.html">Live preview</a> · <a href="#install">Install</a> · <a href="#commands">Commands</a> · <a href="CHANGELOG.md">Changelog</a></p>
+<p align="center"><a href="https://apojidelegraphics.github.io/Orrery/">Website</a> · <a href="https://apojidelegraphics.github.io/Orrery/app.html">Live preview</a> · <a href="#install">Install</a> · <a href="#commands">Commands</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
 > **Early preview (0.1).** Covered by automated tests on macOS, Windows and Linux; real-world testing is in progress. Expect rough edges, and please open issues.
 
@@ -52,7 +52,7 @@ Orrery puts all of that in one place and lets you change it.
 ## Install
 You need [Hermes](https://github.com/NousResearch/hermes-agent) set up with at least one profile.
 
-**Option 1: download a build** (no Python needed). Grab the file for your computer from [Releases](https://github.com/apojidelegraphics/orrery/releases), put it on your PATH as `orrery`, then:
+**Option 1: download a build** (no Python needed). Grab the file for your computer from [Releases](https://github.com/apojidelegraphics/Orrery/releases), put it on your PATH as `orrery`, then:
 ```bash
 orrery setup              # adds the orrery-agent plugin to every profile
 hermes gateway restart
@@ -62,21 +62,21 @@ orrery
 
 **Option 2: from source** (macOS / Linux):
 ```bash
-git clone https://github.com/apojidelegraphics/orrery && cd orrery
+git clone https://github.com/apojidelegraphics/Orrery && cd orrery
 bash scripts/install.sh
 hermes gateway restart
 orrery
 ```
 **Windows** (PowerShell):
 ```powershell
-git clone https://github.com/apojidelegraphics/orrery; cd orrery
+git clone https://github.com/apojidelegraphics/Orrery; cd orrery
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 hermes gateway restart
 orrery
 ```
 **Or with pipx / uv:**
 ```bash
-pipx install "orrery-agents[discord] @ git+https://github.com/apojidelegraphics/orrery"
+pipx install "orrery-agents[discord] @ git+https://github.com/apojidelegraphics/Orrery"
 orrery setup
 ```
 
