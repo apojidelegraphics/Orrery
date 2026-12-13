@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 — 2026-12-13
+- The phone app's files are versioned, so phones load the new version instead of an old cached copy.
+- The Phone page says when Tailscale is installed but turned off or signed out.
+- Orrery keeps a small Tailscale check (no keys) in ~/.hermes/orrery/state/_tailscale.json for troubleshooting.
+
 ## 0.6.0 — 2026-12-13
 - **Phone setup without Terminal:** a new Phone page walks you through it (Orrery running → Tailscale → Share → scan the QR code). Sharing is one button, and if Tailscale needs Serve/HTTPS switched on, Orrery gives you the link to do it.
 - **Phone key fixed:** the phone app sends its key in a second header that proxies can't drop, explains what went wrong when a key is refused (and logs it on your computer), and can tell "can't reach your computer" from "wrong key".

@@ -25,10 +25,13 @@ html = html
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Orrery">
 <meta name="referrer" content="no-referrer">
+<meta name="orrery-version" content="${require(path.join(root, 'package.json')).version}">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">`)
   .replace('<script src="shared.js"></script>', '<script src="web-bridge.js"></script>\n<script src="shared.js"></script>');
+const ver = require(path.join(root, 'package.json')).version;
+html = html.replace(/(href|src)="((?:app|shared|planets|web-bridge|fonts)\.(?:js|css)|vendor\/qrcode\.js)"/g, (m, a, f) => `${a}="${f}?v=${ver}"`);
 html = html.replace('<!DOCTYPE html>', '<!DOCTYPE html>\n<!-- Built from renderer/ by scripts/build-web.js. Edit renderer/, then run: npm run web -->');
 fs.writeFileSync(path.join(out, 'index.html'), html);
 fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({

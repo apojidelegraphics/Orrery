@@ -141,16 +141,28 @@ def _phone_info() -> dict:
         up = s.connect_ex(("127.0.0.1", port)) == 0
     info = {"port": port, "daemon_api": up, "url": None, "serving": False, "token": token()}
     exe = _tailscale()
-    if not exe:
-        return info
-    try:
-        st = json.loads(subprocess.run([exe, "status", "--json"], capture_output=True, text=True, timeout=8).stdout or "{}")
-        dns = ((st.get("Self") or {}).get("DNSName") or "").rstrip(".")
-        if dns:
-            info["url"] = f"https://{dns}"
-            sv = subprocess.run([exe, "serve", "status", "--json"], capture_output=True, text=True, timeout=8).stdout or ""
-            info["serving"] = f"127.0.0.1:{port}" in sv or f"localhost:{port}" in sv
-    except Exception:
+    check = {"at": __import__("time").time(), "exe": exe, "port_open": up}
+    if exe:
+        try:
+            r = subprocess.run([exe, "status", "--json"], capture_output=True, text=True, timeout=8)
+            check["status_rc"], check["status_err"] = r.returncode, (r.stderr or "").strip()[-300:]
+            st = json.loads(r.stdout or "{}")
+            check["backend"] = st.get("BackendState")
+            dns = ((st.get("Self") or {}).get("DNSName") or "").rstrip(".")
+            if dns:
+                info["url"] = f"https://{dns}"
+                sv = subprocess.run([exe, "serve", "status", "--json"], capture_output=True, text=True, timeout=8)
+                out = sv.stdout or ""
+                check["serve_rc"], check["serve_err"] = sv.returncode, (sv.stderr or "").strip()[-300:]
+                check["serve_targets"] = sorted(set(__import__("re").findall(r"https?://[^\"\s]+", out)))[:6]
+                info["serving"] = f"127.0.0.1:{port}" in out or f"localhost:{port}" in out
+        except Exception as e:
+            check["error"] = type(e).__name__
+    info["tailscale"] = {k: check.get(k) for k in ("backend", "serve_targets", "status_err")}
+    try:                                   # for troubleshooting only; no keys in here
+        from .util import write_json
+        write_json(orrery_home() / "state" / "_tailscale.json", {**check, "url": info["url"], "serving": info["serving"]})
+    except OSError:
         pass
     return info
 
