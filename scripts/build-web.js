@@ -13,6 +13,7 @@ for (const f of fs.readdirSync(path.join(src, 'vendor'))) fs.copyFileSync(path.j
 for (const f of ['app.js', 'app.css', 'shared.js', 'planets.js', 'fonts.css', 'web-bridge.js']) fs.copyFileSync(path.join(src, f), path.join(out, f));
 for (const f of fs.readdirSync(path.join(src, 'fonts'))) fs.copyFileSync(path.join(src, 'fonts', f), path.join(out, 'fonts', f));
 fs.copyFileSync(path.join(root, 'assets', 'icon.png'), path.join(out, 'icon.png'));
+fs.copyFileSync(path.join(root, 'assets', 'icon-square.png'), path.join(out, 'icon-square.png'));  // full-bleed: iPhone rounds the corners itself
 
 let html = fs.readFileSync(path.join(src, 'index.html'), 'utf8');
 html = html
@@ -28,7 +29,7 @@ html = html
 <meta name="orrery-version" content="${require(path.join(root, 'package.json')).version}">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
-<link rel="apple-touch-icon" href="icon.png">`)
+<link rel="apple-touch-icon" href="icon-square.png">`)
   .replace('<script src="shared.js"></script>', '<script src="web-bridge.js"></script>\n<script src="shared.js"></script>');
 const ver = require(path.join(root, 'package.json')).version;
 html = html.replace(/(href|src)="((?:app|shared|planets|web-bridge|fonts)\.(?:js|css)|vendor\/qrcode\.js)"/g, (m, a, f) => `${a}="${f}?v=${ver}"`);
@@ -37,6 +38,6 @@ fs.writeFileSync(path.join(out, 'index.html'), html);
 fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({
   name: 'Orrery', short_name: 'Orrery', start_url: './', scope: './', display: 'standalone',
   background_color: '#070a11', theme_color: '#070a11', description: 'Your Hermes agents, in orbit.',
-  icons: [{ src: 'icon.png', sizes: '1024x1024', type: 'image/png', purpose: 'any' }],
+  icons: [{ src: 'icon.png', sizes: '1024x1024', type: 'image/png', purpose: 'any' }, { src: 'icon-square.png', sizes: '1024x1024', type: 'image/png', purpose: 'maskable' }],
 }, null, 2) + '\n');
 console.log('✓ docs/app built');
