@@ -116,16 +116,237 @@ def cmd_task(args):
 
 
 def cmd_routines(args):
-    from .info import routines
+    from .info import deliver_label, routine_action, routines
+    if args.action:
+        if not args.agent or not args.id:
+            con.print("[red]Usage: orrery routines run|pause|resume AGENT ROUTINE_ID[/]  (IDs: orrery routines --ids)")
+            sys.exit(2)
+        a = _need(args.agent)
+        ok, msg = routine_action(a, args.id, args.action)
+        con.print(("[#7fe0c2]✓[/] " if ok else "[red]✗[/] ") + msg)
+        sys.exit(0 if ok else 1)
     t = Table(box=None, header_style="#8b92a8")
-    for c in ("NEXT", "AGENT", "ROUTINE", "SCHEDULE", "LAST", "DELIVER"):
+    cols = ("NEXT", "AGENT", "ROUTINE", "SCHEDULE", "LAST", "DELIVERS TO") + (("ID",) if args.ids else ())
+    for c in cols:
         t.add_column(c)
     for r in routines():
         nxt = r.next_run.strftime("%a %H:%M") if r.next_run else "—"
-        last = f"[{'#7fe0c2' if r.last_status == 'ok' else '#ffbf69'}]{r.last_status or '—'}[/]"
+        last = f"[{'#7fe0c2' if r.last_status == 'ok' else '#ffbf69'}]{r.last_status or 'not run yet'}[/]" if r.last_status else "[#6f7690]not run yet[/]"
         name = r.name + (" [#6f7690](gated)[/]" if r.gated else "")
-        t.add_row(nxt if r.enabled else "[#505874]paused[/]", r.agent, name, r.schedule, last, r.deliver)
+        row = [nxt if r.enabled else "[#505874]paused[/]", r.agent, name, r.schedule, last, deliver_label(r.deliver)]
+        if args.ids:
+            row.append(f"[#6f7690]{r.id}[/]")
+        t.add_row(*row)
     con.print(t)
+
+
+def _bar(p: float, width: int = 28) -> str:
+    p = max(0.0, min(100.0, float(p or 0)))
+    n = int(round(p / 100 * width))
+    col = "#e2715f" if p >= 85 else "#d9b26f" if p >= 60 else "#5aa86a"
+    return f"[{col}]{'━' * n}[/][#2a3045]{'━' * (width - n)}[/]"
+
+
+def _tok(n: int) -> str:
+    return f"{n / 1e6:.1f}M" if n >= 1e6 else f"{round(n / 1e3)}k" if n >= 1e3 else str(n)
+
+
+def _resets(iso) -> str:
+    if not iso:
+        return ""
+    try:
+        t = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+        sec = max(0, (t - datetime.now(t.tzinfo)).total_seconds())
+    except ValueError:
+        return ""
+    d, h, m = int(sec // 86400), int(sec % 86400 // 3600), int(sec % 3600 // 60)
+    return "resets in " + (f"{d}d {h}h" if d else f"{h}h" if h else f"{max(1, m)}m")
+
+
+def cmd_limits(args):
+    from .limits import plan_limits
+    L = plan_limits(refresh=args.refresh)
+    if not L.get("ok"):
+        con.print(f"[#ffbf69]Plan limits not available:[/] {L.get('error')}")
+        return
+    con.print(f"[bold]Plan limits[/]  [#8b92a8]{L.get('plan') or L.get('title') or L.get('provider') or ''}[/]")
+    for w in L.get("windows") or []:
+        p = float(w.get("used_percent") or 0)
+        con.print(f"  {w.get('label') or '':<14} {_bar(p)}  {p:>3.0f}% used  [#6f7690]{_resets(w.get('resets_at'))}[/]")
+    sc = L.get("spend_cap")
+    if sc:
+        con.print(f"  {'Spend cap':<14} {_bar(sc.get('used_percent') or 0)}  ${sc['spent']:,.0f} of ${sc['cap']:,.0f}")
+    for d in L.get("details") or []:
+        con.print(f"  {d['label']:<14} [#f3d9a4]{d['value']}[/]")
+
+
+def cmd_usage(args):
+    from .usage import summary
+    U = summary()
+    con.print(f"[bold]Tokens[/]  today [#f3d9a4]{_tok(U['today'])}[/] · 7 days {_tok(U['week'])} · est. cost today ${U['cost_today']:.2f}")
+    t = Table(box=None, header_style="#8b92a8")
+    for c in ("AGENT", "TODAY", "7 DAYS", "", "SESSIONS TODAY", "MODEL"):
+        t.add_column(c)
+    mx = max([v["week"] for v in U["agents"].values()] + [1])
+    for n, v in sorted(U["agents"].items(), key=lambda kv: -kv[1]["today"]):
+        t.add_row(n, _tok(v["today"]), _tok(v["week"]), _bar(v["week"] / mx * 100, 16).replace("#e2715f", "#d9b26f"),
+                  str(v["sessions_today"]), f"[#6f7690]{v['model'] or '—'}[/]")
+    con.print(t)
+    con.print()
+    cmd_limits(argparse.Namespace(refresh=False))
+
+
+def cmd_activity(args):
+    from .activity import recent
+    t = Table(box=None, header_style="#8b92a8")
+    for c in ("WHEN", "AGENT", "CONVERSATION", "WHERE", "MSGS", "TOKENS"):
+        t.add_column(c)
+    for r in recent(args.limit, args.days):
+        when = datetime.fromtimestamp(r["at"]).strftime("%a %H:%M")
+        live = "[#7fe0c2]● [/]" if r["live"] else ""
+        t.add_row(when, r["agent"], live + r["title"][:70], r["source"], str(r["messages"]), _tok(r["tokens"]))
+    con.print(t)
+
+
+def cmd_logs(args):
+    import time as _t
+    from .logs import read
+    seen: list = []
+    while True:
+        r = read(args.source, args.agent, args.level, args.q, args.lines)
+        if not r["sources"]:
+            con.print("[#ffbf69]No logs found.[/]")
+            return
+        new = [ln for ln in r["lines"] if ln not in seen[-2000:]]
+        for ln in new if seen else r["lines"]:
+            style = "#ff8f8f" if " ERROR " in ln or " CRITICAL " in ln else "#ffbf69" if " WARNING " in ln else "#bfc4d4"
+            con.print(ln, style=style, highlight=False, markup=False)
+        seen.extend(new if seen else r["lines"])
+        if not args.follow:
+            if r["source"] not in r["sources"]:
+                con.print(f"[#8b92a8]Sources: {', '.join(r['sources'])}[/]")
+            return
+        _t.sleep(2)
+
+
+def cmd_personas(args):
+    from .personas import personas, set_role, set_soul
+    if args.agent:
+        a = _need(args.agent)
+        if args.role is not None:
+            set_role(a.name, args.role)
+            con.print(f"{a.title}'s role: {args.role or '(cleared)'}")
+        if args.edit:
+            import os
+            import subprocess
+            import tempfile
+            p = next(x for x in personas() if x["name"] == a.name)
+            with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
+                f.write(p["soul"] or f"# {a.title}\n\n")
+                tmp = f.name
+            editor = os.environ.get("EDITOR") or ("notepad" if os.name == "nt" else "nano")
+            subprocess.call([editor, tmp])
+            text = open(tmp, encoding="utf-8").read()
+            os.unlink(tmp)
+            if text != (p["soul"] or ""):
+                set_soul(a.name, text)
+                con.print(f"[#7fe0c2]✓[/] Saved {a.title}'s SOUL.md (the old one is kept as a backup).")
+            else:
+                con.print("No changes.")
+        if args.role is None and not args.edit:
+            p = next(x for x in personas() if x["name"] == a.name)
+            con.print(f"[bold]{a.title}[/]  [#f3d9a4]{p['role'] or ''}[/]  [#6f7690]{p['model'] or ''}[/]")
+            con.print(p["soul"] or "[#6f7690](no SOUL.md)[/]", markup=False, highlight=False)
+        return
+    t = Table(box=None, header_style="#8b92a8")
+    for c in ("AGENT", "ROLE", "MODEL", "PLATFORMS"):
+        t.add_column(c, no_wrap=True)
+    t.add_column("SOUL.md", no_wrap=True, overflow="ellipsis", max_width=56)
+    for p in personas():
+        first = next((l.strip("# ").strip() for l in p["soul"].splitlines() if l.strip() and not l.startswith("#")), "")
+        t.add_row(p["title"], f"[#f3d9a4]{p['role']}[/]", p["model"] or "—", " ".join(SHORT.get(x, x) for x in p["platforms"]),
+                  f"[#8b92a8]{first[:60]}[/]" if p["has_soul"] else "[#505874]none[/]")
+    con.print(t)
+
+
+def cmd_settings(args):
+    from .api import _save_settings, _settings
+    if args.key:
+        body: dict = {}
+        k, v = args.key, args.value
+        if k in ("presence.working", "presence.idle", "presence.idle_after"):
+            body["presence"] = {k.split(".")[1]: v}
+        elif k == "rotate_minutes":
+            body["rotate_minutes"] = int(v)
+        elif k == "handoffs_dir":
+            body["handoffs_dir"] = v or ""
+        elif k.startswith("orbit."):
+            cur = _settings()["orbit"]
+            ring = k.split(".", 1)[1]
+            if ring not in ("inner", "middle", "outer"):
+                con.print("[red]orbit.inner, orbit.middle or orbit.outer[/]")
+                sys.exit(2)
+            cur[ring] = [x.strip() for x in (v or "").split(",") if x.strip()]
+            body["orbit"] = cur
+        else:
+            con.print("[red]Settings you can change:[/] presence.working, presence.idle, presence.idle_after, "
+                      "rotate_minutes, handoffs_dir, orbit.inner, orbit.middle, orbit.outer")
+            sys.exit(2)
+        try:
+            _save_settings(body)
+        except (TypeError, ValueError) as e:
+            con.print(f"[red]{e}[/]")
+            sys.exit(2)
+        con.print(f"[#7fe0c2]✓[/] {k} = {v}")
+        return
+    st = _settings()
+    p = st["presence"]
+    rows = [("presence.working", p["working"], "how bots look while working"),
+            ("presence.idle", p["idle"], "how bots look when not working"),
+            ("presence.idle_after", f"{p['idle_after']} min", "quiet time before switching"),
+            ("rotate_minutes", f"{st['rotate_minutes']} min", "how often default statuses change"),
+            ("handoffs_dir", st["handoffs_dir"] or "—", "where handoff cards live")]
+    rows += [(f"orbit.{k}", ", ".join(st["orbit"].get(k) or []) or "auto", "agents on this ring") for k in ("inner", "middle", "outer")]
+    t = Table(box=None, header_style="#8b92a8")
+    for c in ("SETTING", "VALUE", ""):
+        t.add_column(c)
+    for k, v, d in rows:
+        t.add_row(k, f"[#f3d9a4]{v}[/]", f"[#6f7690]{d}[/]")
+    con.print(t)
+    con.print(f"[#6f7690]Change one: orrery settings presence.idle_after 15 · Orrery {st['version']} · phone API port {st['api_port']}[/]")
+
+
+def cmd_gateway(args):
+    from .info import gateway, restart_gateway
+    if args.action == "restart":
+        con.print("Restarting the Hermes gateway…")
+        ok, msg = restart_gateway()
+        con.print(("[#7fe0c2]✓[/] " if ok else "[red]✗[/] ") + msg)
+        return
+    g = gateway()
+    mark = "[#7fe0c2]● online[/]" if g["online"] else "[#ffbf69]● offline[/]" if g["online"] is False else "[#6f7690]○ unknown[/]"
+    con.print(f"Gateway {mark}  [#8b92a8]{g.get('detail') or ''}[/]")
+
+
+def cmd_phone(args):
+    from .api import _phone_info, _phone_share
+    info = _phone_share() if args.share else _phone_info()
+    if args.share and not info.get("ok"):
+        con.print(f"[red]✗[/] {info.get('error')}")
+        sys.exit(1)
+    web = "https://apojidelegraphics.github.io/Orrery/app/"
+    con.print(f"Phone app: {web}")
+    con.print(f"Status service serving the phone API: {'[#7fe0c2]yes[/]' if info['daemon_api'] else '[#ffbf69]no — run orrery setup --service[/]'}")
+    if not info.get("url"):
+        con.print("[#ffbf69]Tailscale isn't running or signed in on this computer.[/] Open Tailscale, sign in, then: orrery phone --share")
+        return
+    con.print(f"Tailscale address: {info['url']}  {'[#7fe0c2](shared)[/]' if info.get('serving') else '[#ffbf69](not shared yet: orrery phone --share)[/]'}")
+    if args.link:
+        from urllib.parse import quote
+        con.print("Phone link (contains your key, only send it to yourself):")
+        con.print(f"{web}#server={quote(info['url'], safe='')}&token={quote(info['token'], safe='')}", markup=False, highlight=False)
+    else:
+        con.print("[#8b92a8]Show the link to open on your phone: orrery phone --link[/]")
 
 
 def cmd_handoffs(args):
@@ -224,7 +445,44 @@ def main(argv=None):
     s.add_argument("text", nargs="*")
     s.add_argument("--clear", action="store_true")
     s.set_defaults(fn=cmd_task)
-    sub.add_parser("routines", help="every scheduled job").set_defaults(fn=cmd_routines)
+    s = sub.add_parser("routines", help="every scheduled job (or: routines run|pause|resume AGENT ID)")
+    s.add_argument("action", nargs="?", choices=["run", "pause", "resume"])
+    s.add_argument("agent", nargs="?")
+    s.add_argument("id", nargs="?")
+    s.add_argument("--ids", action="store_true", help="show routine IDs")
+    s.set_defaults(fn=cmd_routines)
+    sub.add_parser("usage", help="tokens per agent, plus plan limits").set_defaults(fn=cmd_usage)
+    s = sub.add_parser("limits", help="plan limits (today / week / month, credits)")
+    s.add_argument("--refresh", action="store_true")
+    s.set_defaults(fn=cmd_limits)
+    s = sub.add_parser("activity", help="recent conversations across all agents")
+    s.add_argument("--limit", type=int, default=30)
+    s.add_argument("--days", type=int, default=3)
+    s.set_defaults(fn=cmd_activity)
+    s = sub.add_parser("logs", help="recent Hermes and Orrery log lines (secrets blanked)")
+    s.add_argument("--source", default="gateway", help="gateway, agent, errors or orrery")
+    s.add_argument("--agent")
+    s.add_argument("--level", choices=["INFO", "WARNING", "ERROR"])
+    s.add_argument("-q", help="search text")
+    s.add_argument("-n", "--lines", type=int, default=60)
+    s.add_argument("-f", "--follow", action="store_true")
+    s.set_defaults(fn=cmd_logs)
+    s = sub.add_parser("personas", help="roles, models and SOUL.md (or: personas AGENT [--role X] [--edit])")
+    s.add_argument("agent", nargs="?")
+    s.add_argument("--role")
+    s.add_argument("--edit", action="store_true", help="edit SOUL.md in $EDITOR (a backup is kept)")
+    s.set_defaults(fn=cmd_personas)
+    s = sub.add_parser("settings", help="show settings, or: settings KEY VALUE")
+    s.add_argument("key", nargs="?")
+    s.add_argument("value", nargs="?")
+    s.set_defaults(fn=cmd_settings)
+    s = sub.add_parser("gateway", help="is the Hermes gateway running? (or: gateway restart)")
+    s.add_argument("action", nargs="?", choices=["status", "restart"], default="status")
+    s.set_defaults(fn=cmd_gateway)
+    s = sub.add_parser("phone", help="use Orrery on your phone through Tailscale")
+    s.add_argument("--share", action="store_true", help="share the phone API on your tailnet (tailscale serve)")
+    s.add_argument("--link", action="store_true", help="print the link to open on your phone")
+    s.set_defaults(fn=cmd_phone)
     s = sub.add_parser("handoffs", help="recent handoff cards")
     s.add_argument("--limit", type=int, default=20)
     s.set_defaults(fn=cmd_handoffs)

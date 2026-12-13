@@ -182,7 +182,11 @@ async def _run(only: Optional[list], platforms: Optional[list], once: bool) -> N
     log.info("orrery daemon: %d agents (%d on Discord, %d on Telegram)", len(names), len(dc_ok), len(tg))
     beat_path = orrery_home() / "daemon.json"
     started = time.time()
+    diag_at = 0.0
     while True:
+        if not once and time.time() - diag_at > 300:
+            diag_at = time.time()
+            await asyncio.get_running_loop().run_in_executor(None, write_diagnostics)
         store.prune_expired()
         data = store.load()
         beat = {"pid": os.getpid(), "at": time.time(), "agents": {}, "problem": problem}
@@ -237,6 +241,35 @@ async def _run(only: Optional[list], platforms: Optional[list], once: bool) -> N
         task.cancel()
     if api_srv:
         api_srv.shutdown()
+
+
+def write_diagnostics() -> None:
+    """A snapshot of Orrery's own view (no secrets), for troubleshooting: ~/.hermes/orrery/diagnostics.json."""
+    from dataclasses import asdict
+    from . import __version__
+    out = {"at": time.time(), "version": __version__}
+    try:
+        from .info import gateway, health
+        out["gateway"] = gateway()
+        out["health"] = [asdict(c) for c in health()]
+    except Exception as e:
+        out["health_error"] = type(e).__name__
+    try:
+        from .limits import plan_limits
+        lim = plan_limits()
+        out["plan_limits"] = {k: lim.get(k) for k in ("ok", "error", "plan", "provider")} | {"windows": len(lim.get("windows") or [])}
+    except Exception as e:
+        out["plan_limits_error"] = type(e).__name__
+    try:
+        from .api import _phone_info
+        ph = _phone_info()
+        out["phone"] = {k: ph.get(k) for k in ("port", "daemon_api", "url", "serving")}
+    except Exception as e:
+        out["phone_error"] = type(e).__name__
+    try:
+        write_json(orrery_home() / "diagnostics.json", out)
+    except OSError:
+        pass
 
 
 def bridge_state(name: str) -> Optional[dict]:

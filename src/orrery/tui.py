@@ -173,11 +173,26 @@ class OrreryApp(App):
     #defs {{ height: auto; max-height: 12; background: #0b0f18; border: none; }}
     #addrow {{ height: 3; }}
     #health {{ padding: 1 2; }}
+    #usage, #soul, #logbox {{ padding: 1 2; }}
+    #perspane {{ layout: horizontal; }}
+    #pertable {{ width: 60%; }}
+    #soulwrap {{ width: 1fr; border-left: solid #222941; }}
+    #logbar, #setbar {{ height: 3; padding: 0 1; }}
+    #logbar Input {{ width: 40; }}
+    #logsrc {{ width: 1fr; padding: 1 1; color: {MUTE}; }}
+    #settings {{ padding: 1 2; }}
+    #settings Input {{ width: 30; }}
+    #settings Label {{ margin-top: 1; color: {MUTE}; }}
+    #savesettings {{ margin-top: 1; background: {BRASS}; color: #1a1408; text-style: bold; height: 3; }}
+    #rthint {{ height: 1; padding: 0 1; color: {MUTE}; }}
     """
     BINDINGS = [
         Binding("0", "tab('orbit')", "Orbit"), Binding("1", "tab('agents')", "Agents"),
         Binding("2", "tab('statuses')", "Statuses"), Binding("3", "tab('routines')", "Routines"),
-        Binding("4", "tab('handoffs')", "Handoffs"), Binding("5", "tab('health')", "Health"),
+        Binding("4", "tab('handoffs')", "Handoffs"), Binding("5", "tab('activity')", "Activity"),
+        Binding("6", "tab('usage')", "Usage"), Binding("7", "tab('personas')", "Personas"),
+        Binding("8", "tab('logs')", "Logs"), Binding("9", "tab('health')", "Health"),
+        Binding("comma", "tab('settings')", "Settings"),
         Binding("s", "edit_selected", "Set status"), Binding("r", "reload", "Refresh"),
         Binding("q", "quit", "Quit"),
     ]
@@ -219,11 +234,48 @@ class OrreryApp(App):
                         with Horizontal(id="addrow"):
                             yield Input(placeholder="Add a default status…", id="adddef", max_length=128)
             with TabPane("Routines", id="routines"):
+                yield Static("x run now · p pause · u resume (on the highlighted routine)", id="rthint")
                 yield DataTable(id="rttable", cursor_type="row")
             with TabPane("Handoffs", id="handoffs"):
                 yield DataTable(id="hotable", cursor_type="row")
+            with TabPane("Activity", id="activity"):
+                yield DataTable(id="acttable", cursor_type="row")
+            with TabPane("Usage", id="usage_t"):
+                with VerticalScroll():
+                    yield Static(id="usage")
+            with TabPane("Personas", id="personas"):
+                with Horizontal(id="perspane"):
+                    yield DataTable(id="pertable", cursor_type="row")
+                    with VerticalScroll(id="soulwrap"):
+                        yield Static(id="soul")
+            with TabPane("Logs", id="logs"):
+                with Horizontal(id="logbar"):
+                    yield Input(placeholder="Filter (agent name or text)", id="logq")
+                    yield Static(id="logsrc")
+                with VerticalScroll(id="logscroll"):
+                    yield Static(id="logbox")
             with TabPane("Health", id="health_t"):
                 yield Static(id="health")
+            with TabPane("Settings", id="settings_t"):
+                with VerticalScroll(id="settings"):
+                    yield Label("While working, bots show  (online · idle · dnd · invisible)")
+                    yield Input(id="s_working")
+                    yield Label("When not working, bots show")
+                    yield Input(id="s_idle")
+                    yield Label("Switch after this many quiet minutes")
+                    yield Input(id="s_idle_after")
+                    yield Label("Default statuses rotate every (minutes)")
+                    yield Input(id="s_rotate")
+                    yield Label("Core ring (comma-separated agents)")
+                    yield Input(id="s_inner")
+                    yield Label("Specialists ring")
+                    yield Input(id="s_middle")
+                    yield Label("Watch & guests ring")
+                    yield Input(id="s_outer")
+                    yield Label("Handoffs folder")
+                    yield Input(id="s_handoffs")
+                    yield Button("Save settings", id="savesettings")
+                    yield Static(id="setinfo")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -234,7 +286,11 @@ class OrreryApp(App):
         self.query_one("#agtable", DataTable).add_columns("Agent", "Platforms", "Status", "", "Left")
         self.query_one("#rttable", DataTable).add_columns("Next", "Agent", "Routine", "Schedule", "Last", "Deliver")
         self.query_one("#hotable", DataTable).add_columns("Status", "From", "To", "Task")
+        self.query_one("#acttable", DataTable).add_columns("When", "Agent", "Conversation", "Where", "Msgs", "Tokens")
+        self.query_one("#pertable", DataTable).add_columns("Agent", "Role", "Model", "Platforms")
         self.reload_tables()
+        self._load_settings()
+        self.set_interval(5, self._live_views)
 
     # ---------- data
     def reload(self) -> None:
@@ -336,12 +392,15 @@ class OrreryApp(App):
             lab, col = KIND[st.kind]
             at.add_row(Text(a.title, style=f"bold {color_for(i)}"), " ".join(SHORT.get(p, p) for p in a.platforms),
                        Text(lab, style=col), st.text, human_left(st.until) if st.kind == "custom" and st.until else "")
+        from .info import deliver_label
         rt = self.query_one("#rttable", DataTable)
         rt.clear()
-        for r in routines():
+        self._routines = routines()
+        for r in self._routines:
             rt.add_row(r.next_run.strftime("%a %H:%M") if r.next_run and r.enabled else Text("paused", style=DIM),
                        r.agent, r.name + (" (gated)" if r.gated else ""), r.schedule,
-                       Text(r.last_status or "—", style=MINT if r.last_status == "ok" else AMBER), r.deliver)
+                       Text(r.last_status or "not run yet", style=MINT if r.last_status == "ok" else (AMBER if r.last_status else DIM)),
+                       deliver_label(r.deliver))
         ht = self.query_one("#hotable", DataTable)
         ht.clear()
         col = {"open": SKY, "done": MINT, "declined": ROSE}
@@ -353,6 +412,164 @@ class OrreryApp(App):
             t.append(f"{c.name:<36}")
             t.append(c.detail + "\n", MUTE)
         self.query_one("#health", Static).update(t)
+
+    # ---------- activity / usage / personas / logs / settings
+    def _live_views(self) -> None:
+        tab = self.query_one(TabbedContent).active
+        if tab == "activity":
+            self._activity()
+        elif tab == "usage_t":
+            self._usage()
+        elif tab == "logs":
+            self._logs()
+
+    def _activity(self) -> None:
+        from .activity import recent
+        t = self.query_one("#acttable", DataTable)
+        t.clear()
+        for r in recent(80, 3):
+            tok = r["tokens"]
+            t.add_row(datetime.fromtimestamp(r["at"]).strftime("%a %H:%M"), r["agent"],
+                      Text(("● " if r["live"] else "") + r["title"][:80], style=MINT if r["live"] else ""),
+                      r["source"], str(r["messages"]), f"{tok / 1000:.0f}k" if tok >= 1000 else str(tok))
+
+    def _usage(self) -> None:
+        from .limits import plan_limits
+        from .usage import summary
+        U = summary()
+        t = Text()
+        tok = lambda n: f"{n / 1e6:.1f}M" if n >= 1e6 else f"{n / 1e3:.0f}k" if n >= 1e3 else str(n)
+
+        def bar(p, w=30, warn=True):
+            p = max(0.0, min(100.0, float(p or 0)))
+            n = int(round(p / 100 * w))
+            c = ("#e2715f" if p >= 85 else BRASS if p >= 60 else "#5aa86a") if warn else BRASS
+            t.append("━" * n, c)
+            t.append("━" * (w - n), "#2a3045")
+        L = plan_limits()
+        t.append("Plan limits", "bold")
+        t.append(f"   {L.get('plan') or L.get('provider') or ''}\n", MUTE)
+        if L.get("ok"):
+            for w in L.get("windows") or []:
+                t.append(f"  {(w.get('label') or ''):<16}")
+                bar(w.get("used_percent"))
+                t.append(f"  {float(w.get('used_percent') or 0):>3.0f}% used\n")
+            if L.get("spend_cap"):
+                sc = L["spend_cap"]
+                t.append(f"  {'Spend cap':<16}")
+                bar(sc.get("used_percent"))
+                t.append(f"  ${sc['spent']:,.0f} of ${sc['cap']:,.0f}\n")
+            for d in L.get("details") or []:
+                t.append(f"  {d['label']:<16}")
+                t.append(d["value"] + "\n", GOLD)
+        else:
+            t.append(f"  not available: {L.get('error')}\n", AMBER)
+        t.append("\nTokens", "bold")
+        t.append(f"   today {tok(U['today'])} · 7 days {tok(U['week'])} · est. cost today ${U['cost_today']:.2f}\n\n", MUTE)
+        h = datetime.now().hour
+        mx = max(U["hourly"] + [1])
+        blocks = " ▁▂▃▄▅▆▇█"
+        t.append("  today by hour  ", MUTE)
+        for i, v in enumerate(U["hourly"]):
+            t.append(blocks[int(v / mx * 8)] if i <= h else "·", SKY if i == h else BRASS)
+        t.append("\n\n")
+        mxw = max([v["week"] for v in U["agents"].values()] + [1])
+        for i, (n, v) in enumerate(sorted(U["agents"].items(), key=lambda kv: -kv[1]["today"])):
+            t.append(f"  {n:<12}", "bold")
+            t.append(f"{tok(v['today']):>6} today  ")
+            bar(v["week"] / mxw * 100, 24, warn=False)
+            t.append(f" {tok(v['week']):>6} / 7d   ", MUTE)
+            t.append(f"{v['model'] or ''}\n", DIM)
+        self.query_one("#usage", Static).update(t)
+
+    def _personas(self) -> None:
+        from .personas import personas
+        self._pers = personas()
+        pt = self.query_one("#pertable", DataTable)
+        pt.clear()
+        for p in self._pers:
+            pt.add_row(Text(p["title"], style="bold"), Text(p["role"], style=GOLD), p["model"] or "—",
+                       " ".join(SHORT.get(x, x) for x in p["platforms"]))
+        self._show_soul(0)
+
+    def _show_soul(self, i: int) -> None:
+        if not getattr(self, "_pers", None):
+            return
+        p = self._pers[max(0, min(i, len(self._pers) - 1))]
+        t = Text()
+        t.append(f"{p['title']}  ", f"bold {GOLD}")
+        t.append("SOUL.md  (edit: orrery personas " + p["name"] + " --edit)\n\n", MUTE)
+        t.append(p["soul"] or "(no SOUL.md)")
+        self.query_one("#soul", Static).update(t)
+
+    @on(TabbedContent.TabActivated)
+    def _tab_changed(self, ev) -> None:
+        tid = ev.pane.id if getattr(ev, "pane", None) is not None else ""
+        {"activity": self._activity, "usage_t": self._usage, "personas": self._personas,
+         "logs": self._logs, "settings_t": self._load_settings}.get(tid, lambda: None)()
+
+    @on(DataTable.RowHighlighted, "#pertable")
+    def _per_row(self, ev) -> None:
+        self._show_soul(ev.cursor_row)
+
+    def _logs(self) -> None:
+        from .logs import read
+        q = self.query_one("#logq", Input).value.strip()
+        r = read("gateway", None, None, q or None, 300)
+        if not r["lines"]:
+            r = read("orrery", None, None, q or None, 300) if "orrery" in r["sources"] else r
+        t = Text()
+        for ln in r["lines"]:
+            t.append(ln + "\n", "#ff8f8f" if " ERROR " in ln else AMBER if " WARNING " in ln else "#bfc4d4")
+        self.query_one("#logbox", Static).update(t)
+        self.query_one("#logsrc", Static).update(f"{r['source']} · {len(r['lines'])} lines · secrets blanked")
+        self.query_one("#logscroll", VerticalScroll).scroll_end(animate=False)
+
+    @on(Input.Changed, "#logq")
+    def _logq(self) -> None:
+        self._logs()
+
+    def _load_settings(self) -> None:
+        from .api import _settings
+        st = _settings()
+        vals = {"s_working": st["presence"]["working"], "s_idle": st["presence"]["idle"],
+                "s_idle_after": str(st["presence"]["idle_after"]), "s_rotate": str(st["rotate_minutes"]),
+                "s_inner": ", ".join(st["orbit"].get("inner") or []), "s_middle": ", ".join(st["orbit"].get("middle") or []),
+                "s_outer": ", ".join(st["orbit"].get("outer") or []), "s_handoffs": st["handoffs_dir"]}
+        for k, v in vals.items():
+            self.query_one(f"#{k}", Input).value = v
+        self.query_one("#setinfo", Static).update(Text(f"\nOrrery {st['version']} · phone API on 127.0.0.1:{st['api_port']} · "
+                                                       "phone setup: orrery phone --share", style=MUTE))
+
+    @on(Button.Pressed, "#savesettings")
+    def _save_settings(self) -> None:
+        from .api import _save_settings
+        g = lambda k: self.query_one(f"#{k}", Input).value.strip()
+        split = lambda v: [x.strip() for x in v.split(",") if x.strip()]
+        try:
+            _save_settings({"presence": {"working": g("s_working"), "idle": g("s_idle"), "idle_after": int(g("s_idle_after") or 25)},
+                            "rotate_minutes": int(g("s_rotate") or 20), "handoffs_dir": g("s_handoffs"),
+                            "orbit": {"inner": split(g("s_inner")), "middle": split(g("s_middle")), "outer": split(g("s_outer"))}})
+            self.notify("Settings saved")
+            self.reload()
+        except (TypeError, ValueError) as e:
+            self.notify(str(e), severity="error")
+
+    def _routine_action(self, action: str) -> None:
+        from .agents import find
+        from .info import routine_action
+        rt = self.query_one("#rttable", DataTable)
+        rows = getattr(self, "_routines", [])
+        if not rows or rt.cursor_row is None or rt.cursor_row >= len(rows):
+            return
+        r = rows[rt.cursor_row]
+        a = find(r.agent)
+        if not a:
+            return
+        self.notify(f"{action} {r.name}…")
+        ok, msg = routine_action(a, r.id, action)
+        self.notify(msg, severity="information" if ok else "error")
+        self.reload_tables()
 
     # ---------- status editor
     def _editor(self, refresh_inputs: bool = True) -> None:
@@ -425,6 +642,9 @@ class OrreryApp(App):
             self._editor()
 
     def on_key(self, ev) -> None:
+        if self.query_one(TabbedContent).active == "routines" and not isinstance(self.focused, Input) and ev.key in ("x", "p", "u"):
+            self._routine_action({"x": "run", "p": "pause", "u": "resume"}[ev.key])
+            return
         if ev.key == "delete" and self.focused is self.query_one("#defs", ListView) and self.cur:
             i = self.query_one("#defs", ListView).index
             if i is not None:
@@ -435,9 +655,20 @@ class OrreryApp(App):
     def action_tab(self, tab: str) -> None:
         if isinstance(self.focused, Input):
             return
-        self.query_one(TabbedContent).active = "health_t" if tab == "health" else tab
+        tid = {"health": "health_t", "usage": "usage_t", "settings": "settings_t"}.get(tab, tab)
+        self.query_one(TabbedContent).active = tid
         if tab == "orbit":
             self.query_one(Orbit).focus()
+        elif tab == "activity":
+            self._activity()
+        elif tab == "usage":
+            self._usage()
+        elif tab == "personas":
+            self._personas()
+        elif tab == "logs":
+            self._logs()
+        elif tab == "settings":
+            self._load_settings()
 
     def action_pick(self, d: int) -> None:
         if not self.agents:

@@ -153,3 +153,50 @@ def test_hermes_python_only_accepts_python(tmp_path):
     py = tmp_path / "hermes2"
     py.write_text(f"#!{sys.executable}\nprint('hi')\n")
     assert limits.hermes_python(str(py)) == sys.executable
+
+
+def test_deliver_label():
+    from orrery.info import deliver_label
+    assert deliver_label("discord:1580215172557963499,bot-chat:effie") == "Discord …3499 · bot chat (effie)"
+    assert deliver_label("local") == "saved locally"
+
+
+def test_routine_action_checks_input(hermes, monkeypatch):
+    import pytest
+    from orrery import info
+    from orrery.agents import find
+    calls = []
+    monkeypatch.setattr(info, "hermes_cmd", lambda agent, *a, **k: (calls.append(a), (True, "ok"))[1])
+    assert info.routine_action(find("atlas"), "abc", "run") == (True, "ok")
+    assert calls == [("cron", "run", "abc")]
+    with pytest.raises(ValueError):
+        info.routine_action(find("atlas"), "abc; rm -rf", "run")
+    with pytest.raises(ValueError):
+        info.routine_action(find("atlas"), "abc", "remove")
+
+
+def test_beacons_from_inside_hermes(hermes):
+    import json as _json
+    from orrery import info, limits
+    from orrery.paths import orrery_home
+    d = orrery_home() / "state"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "_gateway.json").write_text(_json.dumps({"at": time.time(), "pid": 1, "started": time.time() - 7200}))
+    (d / "_plan_limits.json").write_text(_json.dumps({"_at": time.time(), "plan": "Hermes Plus",
+        "windows": [{"label": "Today", "used_percent": 26}], "details": ["Top-up credits: $10.00"], "spend_cap": {"cap": 1000, "spent": 0}}))
+    info._GW.update(at=0, value=None)
+    assert info.gateway()["online"] is True and info.gateway()["detail"].startswith("2h")
+    L = limits.plan_limits(refresh=True)
+    assert L["ok"] and L["plan"] == "Hermes Plus" and L["spend_cap"]["cap"] == 1000.0
+
+
+def test_activity_lists_recent_sessions(hermes):
+    import sqlite3
+    from orrery import activity
+    c = sqlite3.connect(hermes / "profiles" / "juniper" / "state.db")
+    c.execute("CREATE TABLE sessions (id TEXT, title TEXT, source TEXT, started_at REAL, ended_at REAL, last_activity_at REAL, message_count INT, input_tokens INT, output_tokens INT)")
+    c.execute("INSERT INTO sessions VALUES ('s1', 'Fix the build', 'discord', ?, NULL, ?, 12, 900, 100)", (time.time() - 300, time.time() - 60))
+    c.commit()
+    c.close()
+    r = activity.recent()
+    assert r[0]["agent"] == "juniper" and r[0]["title"] == "Fix the build" and r[0]["live"] and r[0]["tokens"] == 1000

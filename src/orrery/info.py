@@ -51,6 +51,12 @@ def gateway() -> dict:
     if time.time() - _GW["at"] < 30 and _GW["value"] is not None:
         return _GW["value"]
     val = None
+    beacon = read_json(orrery_home() / "state" / "_gateway.json", default=None)
+    if isinstance(beacon, dict) and time.time() - float(beacon.get("at", 0) or 0) < 150:
+        started = float(beacon.get("started") or 0)
+        val = {"online": True, "detail": _human(time.time() - started) if started else "running", "pid": beacon.get("pid")}
+        _GW.update(at=time.time(), value=val)
+        return val
     root = hermes_home()
     files = [root / "gateway_state.json"] + sorted((root / "profiles").glob("*/gateway_state.json"))
     best = None
@@ -114,6 +120,58 @@ def discord_reconnects_today() -> dict:
 
 
 # ---------- routines ----------
+def deliver_label(v: str) -> str:
+    """'discord:1580215172557963499,bot-chat:effie' -> 'Discord …3499 · bot chat (effie)'"""
+    out = []
+    for part in [p.strip() for p in str(v or "").split(",") if p.strip()]:
+        kind, _, rest = part.partition(":")
+        k = kind.lower()
+        if k in ("discord", "telegram", "slack", "signal", "matrix", "whatsapp", "email"):
+            out.append(k.capitalize() + (f" …{rest[-4:]}" if rest else ""))
+        elif k in ("bot-chat", "bot_chat"):
+            out.append(f"bot chat ({rest})" if rest else "bot chat")
+        elif k == "local":
+            out.append("saved locally")
+        else:
+            out.append(part)
+    return " · ".join(out) or "—"
+
+
+def hermes_cmd(agent: Agent, *args: str, timeout: int = 60):
+    """Run a hermes command for one agent's profile. Returns (ok, short message)."""
+    from .util import find_exe
+    exe = find_exe("hermes")
+    if not exe:
+        return False, "hermes command not found"
+    cmd = [exe] + ([] if agent.is_default else ["-p", agent.name]) + list(args)
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except Exception as e:
+        return False, f"hermes didn't answer ({type(e).__name__})"
+    msg = (r.stdout + r.stderr).strip().splitlines()
+    return r.returncode == 0, (msg[-1][:300] if msg else ("done" if r.returncode == 0 else "failed"))
+
+
+def routine_action(agent: Agent, job_id: str, action: str):
+    if action not in ("run", "pause", "resume"):
+        raise ValueError("action must be run, pause or resume")
+    if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", job_id or ""):
+        raise ValueError("bad routine id")
+    return hermes_cmd(agent, "cron", action, job_id)
+
+
+def restart_gateway():
+    from .util import find_exe
+    exe = find_exe("hermes")
+    if not exe:
+        return False, "hermes command not found"
+    try:
+        r = subprocess.run([exe, "gateway", "restart"], capture_output=True, text=True, timeout=180)
+        _GW.update(at=0, value=None)
+        return r.returncode == 0, "Gateway restarted" if r.returncode == 0 else ((r.stdout + r.stderr).strip().splitlines() or ["restart failed"])[-1][:300]
+    except Exception as e:
+        return False, f"restart didn't finish ({type(e).__name__})"
+
 @dataclass
 class Routine:
     agent: str

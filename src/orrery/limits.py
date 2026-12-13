@@ -101,12 +101,18 @@ def _detail(line: str) -> dict:
 def plan_limits(refresh: bool = False) -> dict:
     if not refresh and _CACHE["value"] is not None and time.time() - _CACHE["at"] < CACHE_SECONDS:
         return _CACHE["value"]
-    from .util import find_exe
+    from .paths import orrery_home
+    from .util import find_exe, read_json
+    beacon = read_json(orrery_home() / "state" / "_plan_limits.json", default=None)
     exe = find_exe("hermes")
-    if not exe:
-        out = {"ok": False, "error": "hermes command not found"}
+    if isinstance(beacon, dict) and time.time() - float(beacon.get("_at", 0) or 0) < 20 * 60 and (beacon.get("windows") or beacon.get("details")):
+        doc = beacon                              # reported from inside Hermes by the orrery-agent plugin
+        out = None
+    elif not exe:
+        doc, out = None, {"ok": False, "error": "no report from Hermes yet (it refreshes every 5 minutes after `orrery setup --restart`)"}
     else:
-        doc = _nous(exe)                          # Nous Portal through Hermes' own code
+        doc, out = _nous(exe), None                          # Nous Portal through Hermes' own code
+    if out is None:
         if not doc or doc.get("error"):
             nous_err = (doc or {}).get("error")
             for provider in (None, "nous"):       # then whatever `hermes usage` supports
@@ -117,7 +123,8 @@ def plan_limits(refresh: bool = False) -> dict:
             else:
                 doc = {"error": nous_err or (d2 or {}).get("error") or "no usage available"}
         if not doc or doc.get("error"):
-            out = {"ok": False, "error": (doc or {}).get("error") or "no usage available"}
+            out = {"ok": False, "error": ((doc or {}).get("error") or "no usage available")
+                   + ". Hermes reports plan limits to Orrery from the inside every 5 minutes once the updated agent plugin is loaded (orrery setup --restart)"}
         else:
             skip = re.compile(r"(?i)^(top up via|\(dev fixture)")
             out = {"ok": True, "provider": doc.get("provider"), "title": doc.get("title"), "plan": doc.get("plan"),

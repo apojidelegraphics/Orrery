@@ -23,3 +23,18 @@ def test_tui_smoke(hermes):
                 app.action_tab({"1": "agents", "2": "statuses", "3": "routines", "4": "handoffs", "5": "health"}[k])
                 await pilot.pause()
     asyncio.run(go())
+
+
+def test_tui_all_tabs(hermes):
+    async def go():
+        app = OrreryApp()
+        async with app.run_test(size=(150, 45)) as pilot:
+            await pilot.pause()
+            for tab in ("agents", "statuses", "routines", "handoffs", "activity", "usage", "personas", "logs", "health", "settings"):
+                app.action_tab(tab)
+                await pilot.pause()
+            app.query_one("#s_idle_after").value = "12"
+            app._save_settings()
+            await pilot.pause()
+            assert store.presence_settings()["idle_after"] == 12
+    asyncio.run(go())

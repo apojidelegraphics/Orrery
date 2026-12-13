@@ -44,10 +44,11 @@ async function loadView(v) {
     if (v === 'handoffs') { state.handoffs = await call('/api/handoffs'); renderHandoffs(); }
     if (v === 'health') { state.health = await call('/api/health'); renderHealth(); }
     if (v === 'statuses') renderStatuses();
+    if (v === 'activity') { state.activity = await call('/api/activity?limit=120'); renderActivity(); }
     if (v === 'personas' && !state.editing) { state.personas = await call('/api/personas'); renderPersonas(); }
     if (v === 'usage') { state.usage = await call('/api/usage'); renderUsage(); call('/api/limits').then((l) => { state.limits = l; renderLimits(); renderSystemLimits(); }).catch(() => {}); }
     if (v === 'logs' && ($('log-live').checked || !$('logs').textContent)) await loadLogs();
-    if (v === 'settings' && !state.settingsDirty) {
+    if (v === 'settings' && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#settings'))) {
       const [st, p] = await Promise.all([call('/api/settings'), call('/api/phone').catch(() => null)]);
       state.settings = st; state.phone = p; renderSettings(); renderPhone();
     }
@@ -80,7 +81,8 @@ function renderSystem() {
   $('n-routines').textContent = o.routines || '';
   $('n-handoffs').textContent = o.handoffs_open || '';
   const working = A.filter((a) => a.status.kind === 'task').length, custom = A.filter((a) => a.status.kind === 'custom').length;
-  $('sys-sub').textContent = `${A.length} agents in orbit · ${working} working`;
+  const h = new Date().getHours(), part = h < 5 ? 'Late night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
+  $('sys-sub').textContent = `${h < 5 ? part : new Date().toLocaleDateString([], { weekday: 'long' }) + ' ' + part} · ${A.length} agents in orbit · ${working} working`;
   $('chips').innerHTML = (o.platforms || []).map((p) => `<span class="chip"><span class="d"></span>${S.esc(p[0].toUpperCase() + p.slice(1))}</span>`).join('');
   $('n-statuses').textContent = custom || '';
   const gw = o.gateway || {}, gv = $('st-gateway');
@@ -148,6 +150,7 @@ function renderPanel() {
     $('tl-b').textContent = `${new Date(a.status.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} → defaults`;
   } else t.hidden = true;
   $('rp-defs').innerHTML = a.defaults.map((d, k) => `<div class="drow"><span class="txt">${S.esc(d)}</span>${d === a.status.next_default ? '<span class="now">next</span>' : ''}<button data-up="${k}" title="Move up">↑</button><button data-down="${k}" title="Move down">↓</button><button data-del="${k}" title="Remove">×</button></div>`).join('') || '<div class="drow" style="color:var(--dim)">No defaults yet. Add one below.</div>';
+  renderDrawerExtras(a);
   $('rp-where').innerHTML = a.platforms.map((p) => { const w = S.WHERE[p] || [p, 'no', 'no status']; return `<span>${w[0]}</span><span class="${w[1]}">${w[2]}</span>`; }).join('') || '<span class="no">No platforms connected</span><span></span>';
 }
 
@@ -156,6 +159,14 @@ function spark(svg, hourly) {
   const h = new Date().getHours(), pts = hourly.slice(0, h + 1); let acc = 0; const cum = pts.map((v) => (acc += v));
   const max = Math.max(1, acc), n = Math.max(1, cum.length - 1);
   svg.innerHTML = cum.length > 1 ? `<polyline fill="none" stroke="#d9b26f" stroke-width="1.6" stroke-linejoin="round" points="${cum.map((v, i) => `${(i / n) * 120},${28 - (v / max) * 26}`).join(' ')}"/>` : '';
+}
+
+async function renderDrawerExtras(a) {
+  $('rp-today').innerHTML = `<span>Tokens</span><span>${fmtTok(a.tokens_today || 0)}</span><span>Presence</span><span><span class="pdot ${S.esc(a.presence || '')}"></span>${S.esc(a.presence || '—')}</span>${a.role ? `<span>Role</span><span>${S.esc(a.role)}</span>` : ''}${a.next_routine ? `<span>Next routine</span><span>${S.esc(a.next_routine.name)} · ${new Date(a.next_routine.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>` : ''}`;
+  const now = Date.now();
+  if (!state.activity || now - (state.activityAt || 0) > 30e3) { try { state.activity = await call('/api/activity?limit=120'); state.activityAt = now; } catch (_) { state.activity = state.activity || []; } }
+  const mine = (state.activity || []).filter((r) => r.agent === a.name).slice(0, 4);
+  $('rp-recent').innerHTML = mine.map((r) => `<div><span>${r.live ? '<span class="pdot"></span>' : ''}${S.esc(r.title)}</span><span class="m">${ago(r.at)}</span></div>`).join('') || '<div class="m">No conversations in the last 3 days.</div>';
 }
 
 // ---------- orbit (canvas) ----------
@@ -290,8 +301,9 @@ cv.addEventListener('click', (e) => { const h = hitTest(e); if (h) select(h); el
 function fmt(iso) { return iso ? new Date(iso).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '—'; }
 function renderRoutines() {
   const R = state.routines;
-  $('routines').innerHTML = '<tr><th>Next</th><th>Agent</th><th>Routine</th><th>Schedule</th><th>Last</th><th>Delivers to</th></tr>' +
-    (R.map((r) => `<tr><td>${r.enabled ? fmt(r.next_run) : '<span class="no">paused</span>'}</td><td>${S.esc(r.agent)}</td><td>${S.esc(r.name)}${r.gated ? ' <span class="no">(gated)</span>' : ''}</td><td style="font-family:JetBrains Mono,monospace;font-size:12px">${S.esc(r.schedule)}</td><td class="${r.last_status === 'ok' ? 'ok' : 'pa'}">${S.esc(r.last_status || '—')}</td><td>${S.esc(r.deliver)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No routines found.</td></tr>');
+  $('routines').innerHTML = '<tr><th>Next</th><th>Agent</th><th>Routine</th><th>Schedule</th><th>Last run</th><th>Delivers to</th><th></th></tr>' +
+    (R.map((r) => `<tr><td>${r.enabled ? fmt(r.next_run) : '<span class="no">paused</span>'}</td><td>${S.esc(r.agent)}</td><td>${S.esc(r.name)}${r.gated ? ' <span class="no">(gated)</span>' : ''}</td><td style="font-family:JetBrains Mono,monospace;font-size:12px">${S.esc(r.schedule)}</td><td class="${r.last_status === 'ok' ? 'ok' : r.last_status ? 'pa' : 'no'}">${S.esc(r.last_status || 'not run yet')}</td><td title="${S.esc(r.deliver)}">${S.esc(r.deliver_label || r.deliver)}</td>
+      <td style="white-space:nowrap">${state.coreInfo.core === 'demo' ? '' : `<button class="mini-b" data-rt="run" data-agent-r="${S.esc(r.agent)}" data-id="${S.esc(r.id)}" title="Run on the next scheduler tick">Run now</button> ${r.enabled ? `<button class="mini-b" data-rt="pause" data-agent-r="${S.esc(r.agent)}" data-id="${S.esc(r.id)}">Pause</button>` : `<button class="mini-b go" data-rt="resume" data-agent-r="${S.esc(r.agent)}" data-id="${S.esc(r.id)}">Resume</button>`}`}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No routines found.</td></tr>');
 }
 function renderHandoffs() {
   const cols = { open: [], done: [], declined: [] };
@@ -303,6 +315,21 @@ function renderHealth() {
   $('n-health').textContent = bad || '';
   $('health').innerHTML = state.health.map((c) => `<div class="check"><span class="${c.ok ? 'ok' : c.ok === false ? 'pa' : 'no'}">${c.ok ? '✓' : c.ok === false ? '✗' : '○'}</span><span>${S.esc(c.name)}</span><span class="d2">${S.esc(c.detail)}</span></div>`).join('');
 }
+
+// ---------- activity ----------
+function ago(t) { const s = Math.max(0, Date.now() / 1000 - t); return s < 90 ? 'just now' : s < 3600 ? Math.round(s / 60) + 'm ago' : s < 86400 ? Math.round(s / 3600) + 'h ago' : new Date(t * 1000).toLocaleDateString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }); }
+function renderActivity() {
+  const sel = $('act-agent');
+  if (sel.options.length !== state.agents.length + 1) sel.innerHTML = '<option value="">All agents</option>' + state.agents.map((a) => `<option value="${S.esc(a.name)}">${S.esc(a.title)}</option>`).join('');
+  const L = (state.activity || []).filter((r) => !sel.value || r.agent === sel.value);
+  const live = L.filter((r) => r.live).length;
+  $('n-activity').textContent = live || '';
+  let day = '';
+  $('activity').innerHTML = L.map((r) => { const i = state.agents.findIndex((a) => a.name === r.agent), d = new Date(r.at * 1000).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+    const head = d !== day ? `<div class="dayh">${(day = d)}</div>` : '';
+    return head + `<div class="act glass"><span class="ball" style="width:26px;height:26px;${ballStyle(Math.max(0, i))}"></span><div class="mid"><div class="t">${r.live ? '<span class="pdot"></span>' : ''}${S.esc(r.title)}</div><div class="m">${S.esc(r.agent[0].toUpperCase() + r.agent.slice(1))} · ${S.esc(r.source || '—')} · ${r.messages} messages${r.tools ? ' · ' + r.tools + ' tool calls' : ''}${r.model ? ' · ' + S.esc(r.model) : ''}</div></div><div class="r"><div>${ago(r.at)}</div><div class="m">${fmtTok(r.tokens)} tok</div></div></div>`; }).join('') || '<div class="empty">No conversations in the last 3 days.</div>';
+}
+$('act-agent').addEventListener('change', renderActivity);
 
 // ---------- statuses ----------
 function renderStatuses() {
@@ -408,15 +435,15 @@ function renderSettings() {
   <div class="sset glass"><h3>Handoffs</h3><p>The folder where your agents leave work for each other (markdown files).</p>
     <div class="frow"><span>Handoffs folder</span><input class="input small" data-set="handoffs_dir" value="${S.esc(st.handoffs_dir)}" placeholder="e.g. ~/.hermes/shared/handoffs"></div></div>
   <div class="sset glass"><h3>Status service</h3><p>The background service that puts statuses on Discord and Telegram and serves the phone app.</p>
-    <div class="btns" style="max-width:520px"><button class="b b1" id="takeover2">Hand control to Orrery / repair</button></div>
+    <div class="btns" style="max-width:520px"><button class="b b1 sm" id="takeover2">Hand control to Orrery / repair</button></div>
     <div class="frow" style="margin-top:12px"><span>Version</span><span>Orrery ${S.esc(st.version)} · phone/web API on 127.0.0.1:${st.api_port}</span></div></div>
-  <div class="btns" style="max-width:360px"><button class="b b1" id="save-settings">Save settings</button></div>`;
+  <div class="sub2" style="margin:10px 4px">Changes save as you make them.</div>`;
 }
 async function saveSettings() {
   const body = { presence: {}, orbit: { inner: [], middle: [], outer: [] } };
   document.querySelectorAll('[data-set]').forEach((el) => { const k = el.dataset.set; if (k.startsWith('presence.')) body.presence[k.slice(9)] = el.value; else body[k] = el.type === 'number' ? parseInt(el.value, 10) : el.value; });
   document.querySelectorAll('[data-ring]').forEach((el) => { if (el.value) body.orbit[el.value].push(el.dataset.ring); });
-  try { state.settings = await call('/api/settings', body); state.settingsDirty = false; toast('Settings saved'); renderSettings(); refresh(); } catch (e) { toast('Error: ' + e.message); }
+  try { state.settings = await call('/api/settings', body); toast('Saved'); refresh(); } catch (e) { toast('Error: ' + e.message); }
 }
 
 function renderPhone() {
@@ -430,7 +457,13 @@ function renderPhone() {
     ${!ph.daemon_api ? '<div class="pa" style="margin:8px 0">The status service isn\'t running yet, so there\'s nothing for the phone to reach. Use “Hand control to Orrery” above first.</div>' : ''}
     <div class="frow"><span>1. Share with your tailnet</span><span>${ph.serving ? '<span class="ok">✓ shared</span>' : `<button class="b b1 sm" id="phone-share">Share with my phone</button>`}</span></div>
     <div class="frow"><span>2. Send yourself the link</span><span>${link ? `<button class="b b2 sm" id="copy-phone" data-link="${S.esc(link)}">Copy phone link</button> <span class="sub2">It carries your private key: only send it to yourself.</span>` : '<span class="sub2">Shows up once Tailscale is running and signed in on this computer.</span>'}</span></div>
-    ${ph.url ? `<div class="frow"><span>Address</span><code>${S.esc(ph.url)}</code></div>` : ''}`;
+    ${ph.url ? `<div class="frow"><span>Address</span><code>${S.esc(ph.url)}</code></div>` : ''}
+    <details style="margin-top:10px"><summary class="sub2" style="cursor:pointer">Do it in Terminal instead</summary>
+      <p class="sub2">On a Mac the Tailscale command lives inside the app, so <code>tailscale</code> alone isn't found. Either use Orrery's own command:</p>
+      <code class="cmd">orrery phone --share\norrery phone --link</code>
+      <p class="sub2">or call Tailscale by its full path:</p>
+      <code class="cmd">/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg ${ph.port}</code>
+      <p class="sub2">If it prints a link about enabling HTTPS, open it, turn HTTPS on for your tailnet, then run it again.</p></details>`;
 }
 
 // ---------- take over from live-status ----------
@@ -478,7 +511,7 @@ function setRail(mini) { $('app').classList.toggle('mini', mini); store.set('orr
 setRail(store.get('orrery.rail') === 'mini');
 
 document.addEventListener('change', (e) => {
-  if (e.target.closest('#settings')) state.settingsDirty = true;
+  if (e.target.closest('#settings')) { clearTimeout(saveSettings.t); saveSettings.t = setTimeout(saveSettings, 250); }
   const r = e.target.closest('[data-role]');
   if (r) call('/api/persona', { agent: r.dataset.role, role: r.value }).then(() => { toast('Role saved'); refresh(); }).catch((err) => toast('Error: ' + err.message));
 });
@@ -496,6 +529,24 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('#takeover') || e.target.closest('#takeover2')) return takeOver();
   if (e.target.closest('#save-settings')) return saveSettings();
   if (e.target.closest('#phone-share')) { toast('Asking Tailscale…'); try { const r = await call('/api/phone/share', {}); if (r.ok) { state.phone = r; renderPhone(); toast('Shared on your tailnet'); } else toast(r.error); } catch (err) { toast('Error: ' + err.message); } return; }
+  const rtb = e.target.closest('[data-rt]');
+  if (rtb) {
+    const act = rtb.dataset.rt, label = { run: 'Run', pause: 'Pause', resume: 'Resume' }[act];
+    if (act === 'run' && !(await modal('Run this routine now?', `<p>${S.esc(rtb.dataset.agentR)} will run it on the next scheduler tick, and deliver the result where it normally goes.</p>`, 'Run now'))) return;
+    rtb.disabled = true;
+    try { const r = await call('/api/routine', { agent: rtb.dataset.agentR, id: rtb.dataset.id, action: act }); toast(`${label}: ${r.message || 'done'}`); } catch (err) { toast('Error: ' + err.message); }
+    state.routines = await call('/api/routines'); renderRoutines(); return;
+  }
+  if (e.target.closest('#gw-restart')) {
+    if (!(await modal('Restart the Hermes gateway?', '<p>All your agents disconnect for a few seconds and come back. Conversations in progress may be interrupted.</p>', 'Restart'))) return;
+    toast('Restarting the gateway…');
+    try { const r = await call('/api/gateway/restart', {}); toast(r.message || 'Gateway restarted'); } catch (err) { toast('Error: ' + err.message); }
+    loadView('health'); return;
+  }
+  if (e.target.closest('#health-refresh')) { loadView('health'); toast('Checked again'); return; }
+  if (e.target.closest('#open-palette')) return openPalette();
+  const pi = e.target.closest('[data-pal]'); if (pi) return runPalette(+pi.dataset.pal);
+  if (e.target.id === 'palette') return closePalette();
   if (e.target.closest('#lim-refresh')) { state.limits = null; renderLimits(); try { state.limits = await call('/api/limits?refresh=1'); } catch (err) { state.limits = { ok: false, error: err.message }; } renderLimits(); renderSystemLimits(); return; }
   const sb = e.target.closest('[data-soul]'); if (sb) return editSoul(sb.dataset.soul);
   if (e.target.closest('#bulk-set')) return bulk(true);
@@ -549,6 +600,42 @@ addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight' || e.key === 'ArrowDown') select(state.agents[(i + 1) % state.agents.length].name);
   if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') select(state.agents[(i - 1 + state.agents.length) % state.agents.length].name);
 });
+
+// ---------- command palette (⌘K) ----------
+let palItems = [], palSel = 0;
+function palSource() {
+  const go = (v) => () => document.querySelector(`.nav[data-view="${v}"]`).click();
+  const pages = [['system', 'System'], ['statuses', 'Statuses'], ['activity', 'Activity'], ['handoffs', 'Handoffs'], ['routines', 'Routines'], ['personas', 'Personas'], ['usage', 'Usage & plan limits'], ['logs', 'Logs'], ['health', 'Health'], ['settings', 'Settings']]
+    .map(([v, t]) => ({ k: 'Page', t, run: go(v) }));
+  const agents = state.agents.map((a) => ({ k: 'Agent', t: `${a.title} — set status`, d: a.status.text, run: () => { document.querySelector('.nav[data-view="system"]').click(); select(a.name); setTimeout(() => $('rp-text').focus(), 350); } }));
+  const acts = [
+    { k: 'Action', t: 'Set one status for everyone', run: () => { go('statuses')(); setTimeout(() => $('bulk-text').focus(), 200); } },
+    { k: 'Action', t: 'Clear every custom status', run: () => bulk(false) },
+    { k: 'Action', t: 'Restart the Hermes gateway', run: () => { go('health')(); setTimeout(() => $('gw-restart').click(), 200); } },
+    { k: 'Action', t: 'Hand control to Orrery / repair', run: () => takeOver() },
+    { k: 'Action', t: 'Copy phone link', run: () => { go('settings')(); } },
+    { k: 'Action', t: 'Collapse or expand the sidebar', run: () => setRail(!$('app').classList.contains('mini')) },
+  ];
+  const rts = (state.routines || []).map((r) => ({ k: 'Routine', t: `Run “${r.name}” now`, d: r.agent, run: async () => { try { const x = await call('/api/routine', { agent: r.agent, id: r.id, action: 'run' }); toast(x.message || 'Queued'); } catch (err) { toast('Error: ' + err.message); } } }));
+  return pages.concat(agents, acts, rts);
+}
+function openPalette() { $('palette').hidden = false; $('pal-q').value = ''; palSel = 0; drawPalette(); setTimeout(() => $('pal-q').focus(), 10); if (!state.routines || !state.routines.length) call('/api/routines').then((r) => { state.routines = r; drawPalette(); }).catch(() => {}); }
+function closePalette() { $('palette').hidden = true; }
+function drawPalette() {
+  const q = $('pal-q').value.trim().toLowerCase();
+  palItems = palSource().filter((x) => !q || (x.t + ' ' + (x.d || '') + ' ' + x.k).toLowerCase().includes(q)).slice(0, 12);
+  palSel = Math.min(palSel, Math.max(0, palItems.length - 1));
+  $('pal-list').innerHTML = palItems.map((x, i) => `<button class="pal-i${i === palSel ? ' on' : ''}" data-pal="${i}"><span class="pk">${x.k}</span><span class="pt2">${S.esc(x.t)}</span><span class="pd">${S.esc(x.d || '')}</span></button>`).join('') || '<div class="empty">Nothing matches.</div>';
+}
+function runPalette(i) { const x = palItems[i]; closePalette(); if (x) x.run(); }
+$('pal-q').addEventListener('input', () => { palSel = 0; drawPalette(); });
+$('pal-q').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown') { palSel = Math.min(palItems.length - 1, palSel + 1); drawPalette(); e.preventDefault(); }
+  if (e.key === 'ArrowUp') { palSel = Math.max(0, palSel - 1); drawPalette(); e.preventDefault(); }
+  if (e.key === 'Enter') { runPalette(palSel); e.preventDefault(); }
+  if (e.key === 'Escape') { closePalette(); e.stopPropagation(); }
+});
+addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('palette').hidden ? openPalette() : closePalette(); } }, true);
 
 // ---------- start ----------
 async function boot() {

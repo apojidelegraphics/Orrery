@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 — 2026-12-13
+- **More of a Hermes dashboard:** new Activity page (recent conversations across every agent, live ones marked), Run now / Pause / Resume on routines, Restart gateway on Health, and a ⌘K command palette to jump to any page or agent or run an action. The status drawer shows each agent's tokens today, presence, role, next routine and recent conversations.
+- **The terminal does everything the app does:** new tabs (Activity, Usage with plan limits, Personas, Logs, Settings; `x`/`p`/`u` on Routines) and commands (`orrery activity`, `usage`, `limits`, `personas`, `logs -f`, `settings`, `gateway`, `phone`, `routines run|pause|resume`).
+- **Plan limits and gateway status now come from inside Hermes.** The orrery-agent plugin reports them every few minutes, so they no longer depend on `hermes usage` (which has no Nous Portal support) or on parsing command output.
+- **Phone:** `orrery phone --share` / `--link`, and the Settings page explains the Tailscale-inside-the-app path on macOS.
+- Settings save as you change them. Routines show where they deliver in plain words. A diagnostics snapshot (no secrets) is written to ~/.hermes/orrery/diagnostics.json.
+- `scripts/make-demo.py` builds a pretend Hermes home with made-up agents for trying Orrery and taking screenshots.
+
 ## 0.4.2 — 2026-12-12
 - **Idle really shows now.** Statuses go out through each agent's own Discord connection inside Hermes (the orrery-agent plugin), so there's one bot session and Discord shows the idle moon. Orrery only opens its own connection for agents where that isn't available.
 - **Gateway card** reads Hermes' own gateway_state.json (with uptime) instead of guessing from `hermes gateway status`.

@@ -40,7 +40,7 @@ Orrery puts all of that in one place and lets you change it.
   - While an agent is actually working, its live task shows first.
 - 📡 **Shows up where your agents live:** the status daemon keeps each bot's Discord custom status and Telegram bio in sync.
 - 🌙 **Real online / idle:** statuses go out through each agent's own Discord connection inside Hermes, so the idle moon works and there's only one bot session.
-- 🧭 **Every page you need:** System, Statuses, Handoffs, Routines, Personas, Usage, Logs, Health and Settings, in the desktop app and on your phone.
+- 🧭 **A dashboard for Hermes:** System, Statuses, Handoffs, Activity, Routines (run, pause, resume), Personas, Usage with plan limits, Logs, Health (restart the gateway) and Settings, in the desktop app, the terminal app and on your phone. ⌘K jumps anywhere.
 - 🛰 **orrery-agent plugin:** gives agents an `orrery_status` tool, and shows tasks like *"Searching the web"* automatically while they work.
 - ◷ **Routines:** every scheduled job across every agent, with next run, last result, and whether it's gated.
 - ⇄ **Handoffs:** reads handoff cards if your team passes work between agents.
@@ -112,17 +112,25 @@ Your key stays on your phone and only goes to your own computer. Nothing is expo
 ## Commands
 | Command | What it does |
 |---|---|
-| `orrery` | Terminal app: `0` Orbit · `1` Agents · `2` Statuses · `3` Routines · `4` Handoffs · `5` Health |
+| `orrery` | Terminal app: `0` Orbit · `1` Agents · `2` Statuses · `3` Routines · `4` Handoffs · `5` Activity · `6` Usage · `7` Personas · `8` Logs · `9` Health · `,` Settings |
 | `orrery agents` | What every agent is showing right now |
 | `orrery status NAME "Deep work" --for 2h` | Custom status for 2 hours, then back to defaults |
 | `orrery clear NAME` | Drop the custom status now |
 | `orrery defaults NAME add "Reading the code"` | Edit the default rotation (`list` · `add` · `rm N` · `edit N "…"` · `move N M`) |
 | `orrery rotate 20` | Defaults change every 20 min (`--agent NAME` for one agent) |
-| `orrery routines` · `orrery handoffs` | Scheduled jobs · handoff cards |
-| `orrery doctor` | Check the setup |
+| `orrery routines` | Every scheduled job (`--ids` to show IDs; `routines run\|pause\|resume NAME ID`) |
+| `orrery activity` | Recent conversations across all agents |
+| `orrery usage` · `orrery limits` | Tokens per agent · plan limits (today / week / month, credits, spend cap) |
+| `orrery personas` | Roles, models and SOUL.md (`personas NAME --role "coding"`, `personas NAME --edit`) |
+| `orrery logs -f` | Follow Hermes' gateway log, secrets blanked (`--source agent\|errors\|orrery`, `--agent`, `--level`, `-q`) |
+| `orrery settings` | Show settings; change one with `orrery settings presence.idle_after 15` |
+| `orrery gateway` · `orrery gateway restart` | Is the Hermes gateway running · restart it |
+| `orrery phone --share` · `orrery phone --link` | Share the phone app on your tailnet · print your phone link |
+| `orrery handoffs` · `orrery doctor` | Handoff cards · check the setup |
 | `orrery setup` | Install the plugin (`--replace-live-status`, `--service`, `--restart`, `--remove`) |
-| `orrery daemon` | Run the status sync in the foreground |
-| `orrery serve` | Local API on `127.0.0.1:9230` (for the upcoming desktop app) |
+| `orrery daemon` · `orrery serve` | Run the status sync in the foreground · local API |
+
+In the desktop app, press **⌘K** (Ctrl+K) to jump to any page or agent, or run an action.
 
 Durations accept `30m`, `1h30m`, `2h`, `tonight`, `tomorrow`, `18:30`, `6:30pm`, or nothing for no end.
 

@@ -163,6 +163,79 @@ class _Bridge(threading.Thread):
             self.client = None
 
 
+# ---------- hub: things only Hermes itself can see (one thread per Hermes process) ----------
+_HUB = {"started": False}
+LIMITS_EVERY = 300
+
+
+def _limits_doc():
+    """Plan limits through Hermes' own account code (the same numbers `/usage` shows in a chat)."""
+    out = None
+    try:
+        from agent.account_usage_nous import _fetch_portal_account, build_nous_credits_snapshot
+        from hermes_cli.subcommands.usage import usage_snapshot_document
+        info = None
+        for stored in (True, False):
+            try:
+                info = _fetch_portal_account(20, stored_token_only=stored)
+                if info is not None and getattr(info, "logged_in", False):
+                    break
+            except Exception:
+                info = None
+        snap = build_nous_credits_snapshot(info, cta=False) if info is not None else None
+        if snap is not None:
+            out = usage_snapshot_document(snap)
+            acc = getattr(info, "paid_service_access_info", None)
+            cap = getattr(acc, "member_spend_cap_usd", None) if acc is not None else None
+            if cap is not None:
+                out["spend_cap"] = {"cap": cap, "spent": getattr(acc, "member_spend_usd", None)}
+    except Exception:
+        out = None
+    if out is None:
+        try:                                # other providers: the same thing `hermes usage` prints
+            from agent.account_usage import fetch_account_usage
+            from hermes_cli.runtime_provider import resolve_requested_provider
+            from hermes_cli.subcommands.usage import usage_snapshot_document
+            snap = fetch_account_usage(resolve_requested_provider(None))
+            out = usage_snapshot_document(snap) if snap is not None else None
+        except Exception:
+            out = None
+    return out
+
+
+def _hub_loop():
+    import sys
+    time.sleep(10)
+    try:
+        import psutil
+        started = psutil.Process().create_time()
+    except Exception:
+        started = time.time()
+    last_limits = 0.0
+    while True:
+        try:
+            if "gateway.run" in sys.modules:        # this is the running gateway
+                _write_json("_gateway.json", {"at": time.time(), "pid": os.getpid(), "started": started})
+            lim = _root() / "orrery" / "state" / "_plan_limits.json"
+            age = time.time() - lim.stat().st_mtime if lim.exists() else 1e9
+            if age > LIMITS_EVERY and time.time() - last_limits > LIMITS_EVERY:
+                last_limits = time.time()
+                doc = _limits_doc()
+                if doc:
+                    doc["_at"] = time.time()
+                    _write_json("_plan_limits.json", json.loads(json.dumps(doc, default=str)))
+        except Exception:
+            pass
+        time.sleep(60)
+
+
+def _start_hub() -> None:
+    if _HUB["started"] or os.environ.get("ORRERY_NO_BRIDGE"):
+        return
+    _HUB["started"] = True
+    threading.Thread(target=_hub_loop, daemon=True, name="orrery-hub").start()
+
+
 def _start_bridge(profile: str) -> None:
     if profile in _BRIDGES or os.environ.get("ORRERY_NO_BRIDGE"):
         return
@@ -229,5 +302,6 @@ def register(ctx):
 
     try:
         _start_bridge(profile)
+        _start_hub()
     except Exception:
         pass

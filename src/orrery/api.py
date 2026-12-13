@@ -193,7 +193,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/agents":
             return self._send(200, _agents_payload())
         if path == "/api/routines":
-            return self._send(200, [asdict(r) for r in routines()])
+            from .info import deliver_label
+            return self._send(200, [{**asdict(r), "deliver_label": deliver_label(r.deliver)} for r in routines()])
         if path == "/api/handoffs":
             return self._send(200, [{**asdict(h), "path": str(h.path)} for h in handoffs()])
         if path == "/api/health":
@@ -201,6 +202,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/version":
             return self._send(200, {"version": __version__})
         q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+        if path == "/api/activity":
+            from .activity import recent
+            return self._send(200, recent(int(q.get("limit") or 60), int(q.get("days") or 3)))
         if path == "/api/usage":
             from .usage import summary
             return self._send(200, summary())
@@ -269,6 +273,20 @@ class Handler(BaseHTTPRequestHandler):
                 lines.append(f"Setup stopped: {type(e).__name__}")
                 return self._send(500, {"error": "setup failed", "lines": lines})
             return self._send(200, {"ok": True, "lines": lines})
+        if path == "/api/routine":
+            from .info import routine_action
+            a = find(str(body.get("agent", "")))
+            if not a:
+                return self._send(404, {"error": "no such agent"})
+            try:
+                ok, msg = routine_action(a, str(body.get("id", "")), str(body.get("action", "")))
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            return self._send(200 if ok else 500, {"ok": ok, "message": msg, **({} if ok else {"error": msg})})
+        if path == "/api/gateway/restart":
+            from .info import restart_gateway
+            ok, msg = restart_gateway()
+            return self._send(200 if ok else 500, {"ok": ok, "message": msg, **({} if ok else {"error": msg})})
         if path == "/api/phone/share":
             return self._send(200, _phone_share())
         if path == "/api/settings":
