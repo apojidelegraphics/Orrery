@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2 — 2026-12-13
+- **Connect your phone once.** The phone remembers its connection when you close it or switch apps (kept in three places on the phone, including the address used by Add to Home Screen). If your computer is briefly out of reach it shows "Reconnecting…" and keeps trying instead of asking you to connect again.
+- **The connect screen says exactly what to type:** the Address and Key from Orrery → Phone, or paste the whole phone link.
+- **Phone page:** shows the Address and Key to type (with Show and Copy), and a Disconnect section: Stop sharing, or New key (signs out every phone).
+- New keys are easy to type on a phone: six groups of four letters and digits, no look-alike characters.
+
 ## 0.6.1 — 2026-12-13
 - The phone app's files are versioned, so phones load the new version instead of an old cached copy.
 - The Phone page says when Tailscale is installed but turned off or signed out.

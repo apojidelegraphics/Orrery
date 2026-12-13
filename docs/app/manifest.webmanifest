@@ -1,7 +1,6 @@
 {
   "name": "Orrery",
   "short_name": "Orrery",
-  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#070a11",

@@ -93,7 +93,7 @@ async function startCore() {
   coreError = 'core-timeout';
 }
 
-async function api(p, body) {
+async function api(p, body, retried) {
   if (!core) return { error: coreError || 'starting' };
   try {
     const r = await fetch(`http://127.0.0.1:${core.port}${p}`, {
@@ -101,6 +101,10 @@ async function api(p, body) {
       headers: { Authorization: `Bearer ${core.token}`, 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
     });
+    if (r.status === 401 && !retried) {             // the key was changed (e.g. "sign out all phones"): read it again
+      try { core.token = fs.readFileSync(path.join(orreryHome(), 'token'), 'utf8').trim(); } catch (_) {}
+      return api(p, body, true);
+    }
     const data = await r.json();
     return r.ok ? { data } : { error: data.error || `HTTP ${r.status}` };
   } catch (e) {

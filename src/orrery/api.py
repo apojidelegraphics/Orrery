@@ -20,12 +20,29 @@ from .info import config, handoffs, health, routines
 from .paths import orrery_home
 
 
+def _new_key() -> str:
+    """Easy to type on a phone: 6 groups of 4 letters/digits, no look-alikes (0/O, 1/l/I). ~120 bits."""
+    alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+    return "-".join("".join(secrets.choice(alphabet) for _ in range(4)) for _ in range(6))
+
+
 def token() -> str:
     p = orrery_home() / "token"
     if not p.exists():
-        p.write_text(secrets.token_urlsafe(32), encoding="utf-8")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(_new_key(), encoding="utf-8")
         os.chmod(p, 0o600)
     return p.read_text(encoding="utf-8").strip()
+
+
+def rotate_token() -> str:
+    """Make a new key. Every phone that used the old one is signed out."""
+    p = orrery_home() / "token"
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(_new_key(), encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    tmp.replace(p)
+    return token()
 
 
 def _agents_payload():
@@ -129,6 +146,27 @@ def _phone_share() -> dict:
         last = (msg or "").strip().splitlines()
         return {"ok": False, "error": (last[-1][:300] if last else "tailscale serve failed") + ". Is the Tailscale app open and signed in?"}
     return {"ok": True, **_phone_info()}
+
+
+def _phone_stop() -> dict:
+    """Stop sharing Orrery on the tailnet (the opposite of Share)."""
+    import subprocess
+    exe = _tailscale()
+    if not exe:
+        return {"ok": False, "error": "Tailscale isn't installed"}
+    tries = (["serve", "--https=443", "off"], ["serve", "--bg", "--https=443", "off"], ["serve", "reset"])
+    last = ""
+    for args in tries:
+        try:
+            r = subprocess.run([exe, *args], capture_output=True, text=True, timeout=20)
+        except Exception as e:
+            last = type(e).__name__
+            continue
+        if r.returncode == 0:
+            return {"ok": True, **_phone_info()}
+        last = ((r.stdout or "") + (r.stderr or "")).strip().splitlines()[-1:] or ["failed"]
+        last = last[0][:200]
+    return {"ok": False, "error": f"Tailscale didn't stop sharing ({last})"}
 
 
 def _phone_info() -> dict:
@@ -319,6 +357,11 @@ class Handler(BaseHTTPRequestHandler):
             from .info import restart_gateway
             ok, msg = restart_gateway()
             return self._send(200 if ok else 500, {"ok": ok, "message": msg, **({} if ok else {"error": msg})})
+        if path == "/api/phone/stop":
+            return self._send(200, _phone_stop())
+        if path == "/api/phone/new-key":
+            rotate_token()
+            return self._send(200, {"ok": True, **_phone_info()})
         if path == "/api/phone/share":
             return self._send(200, _phone_share())
         if path == "/api/settings":

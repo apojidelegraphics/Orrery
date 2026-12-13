@@ -226,3 +226,12 @@ def test_api_ping_and_phone_key_header(hermes):
             assert e.code == 401 and "1234" in body["why"] and api.token()[-4:] not in body["why"].replace("1234", "")
     finally:
         srv.shutdown()
+
+
+def test_phone_key_is_typeable_and_can_be_replaced(hermes):
+    import re
+    from orrery import api
+    k = api.token()
+    assert re.fullmatch(r"([a-z2-9]{4}-){5}[a-z2-9]{4}", k) and not set("01ilo") & set(k.replace("-", ""))
+    k2 = api.rotate_token()
+    assert k2 != k and api.token() == k2

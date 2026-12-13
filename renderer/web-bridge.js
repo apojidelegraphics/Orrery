@@ -2,10 +2,26 @@
    The key stays on this device (localStorage) and is only ever sent to the server you entered. */
 (function () {
   const KEY = 'orrery.connection';
-  let ready = null, conn = load(), demo = null, lastWhy = '';
+  let ready = null, demo = null, lastWhy = '', conn = load();
 
-  function load() { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (_) { return null; } }
-  function save(c) { conn = c; try { c ? localStorage.setItem(KEY, JSON.stringify(c)) : localStorage.removeItem(KEY); } catch (_) {} }
+  // The connection is kept in three places so it survives closing the app, iOS clearing one of them,
+  // and "Add to Home Screen" (which starts from the page's address): local storage, a cookie, and
+  // a short #c=… code in this page's own address. All of them stay on this phone.
+  function enc(c) { return btoa(unescape(encodeURIComponent(c.server + '\n' + c.token))).replace(/=+$/, ''); }
+  function dec(v) { try { const [server, token] = decodeURIComponent(escape(atob(v))).split('\n'); return server && token ? { server, token } : null; } catch (_) { return null; } }
+  function load() {
+    try { const c = JSON.parse(localStorage.getItem(KEY) || 'null'); if (c && c.server && c.token) return c; } catch (_) {}
+    const m = document.cookie.match(/(?:^|; )orrery_c=([^;]+)/);
+    if (m) { const c = dec(decodeURIComponent(m[1])); if (c) return c; }
+    const h = new URLSearchParams(location.hash.slice(1)).get('c');
+    return h ? dec(h) : null;
+  }
+  function save(c) {
+    conn = c;
+    try { c ? localStorage.setItem(KEY, JSON.stringify(c)) : localStorage.removeItem(KEY); } catch (_) {}
+    try { document.cookie = c ? `orrery_c=${encodeURIComponent(enc(c))}; max-age=${60 * 60 * 24 * 400}; path=/; secure; samesite=strict` : 'orrery_c=; max-age=0; path=/'; } catch (_) {}
+    try { history.replaceState(null, '', location.pathname + location.search + (c ? '#c=' + enc(c) : '')); } catch (_) {}
+  }
   function clean(u) { u = String(u || '').trim().replace(/\/+$/, ''); if (u && !/^https?:\/\//.test(u)) u = 'https://' + u; return u; }
 
   // a pairing link from the desktop app: #server=…&token=…  (read once, then removed from the address bar)
@@ -14,12 +30,13 @@
     const h = new URLSearchParams(location.hash.slice(1));
     let got = false;
     if (h.get('server') && h.get('token')) { save({ server: clean(h.get('server')), token: h.get('token') }); got = true; }
-    if (h.get('demo') !== null) { demo = makeDemo(); got = true; }
-    history.replaceState(null, '', location.pathname + location.search);
+    else if (h.get('c')) { const c = dec(h.get('c')); if (c) { save(c); got = true; } }
+    if (h.get('demo') !== null) { demo = makeDemo(); got = true; history.replaceState(null, '', location.pathname + location.search); }
     return got;
   }
   readHash();
-  addEventListener('hashchange', () => { if (readHash()) location.reload(); });
+  if (conn) save(conn);              // write it back everywhere (and into the address, for Add to Home Screen)
+  addEventListener('hashchange', () => { const before = conn && enc(conn); if (readHash() && (!conn || enc(conn) !== before)) location.reload(); });
 
   async function api(path, body) {
     if (demo) return demo(path, body);
@@ -41,27 +58,39 @@
     if (!el) {
       el = document.createElement('div'); el.id = 'connect'; el.className = 'overlay';
       el.innerHTML = `<div class="card glass"><h2>Connect to your Orrery</h2>
-        <p>On your computer, open <b>Orrery → Phone</b> and scan the QR code with your phone's camera. Or enter it by hand:</p>
-        <input class="input" id="cx-server" placeholder="https://your-mac.your-tailnet.ts.net" autocapitalize="off" autocorrect="off" spellcheck="false">
-        <input class="input" id="cx-token" placeholder="Your Orrery key" style="margin-top:8px" autocapitalize="off" autocorrect="off" spellcheck="false" type="password">
+        <p><b>Easiest:</b> on your computer, open <b>Orrery → Phone</b> and scan the QR code with your phone's camera. You only do this once.</p>
+        <p style="margin-bottom:6px"><b>Or type what Orrery → Phone shows you</b> under “Or type these on your phone”:</p>
+        <label class="cx-l">Address</label>
+        <input class="input" id="cx-server" placeholder="something.ts.net" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url">
+        <label class="cx-l">Key</label>
+        <input class="input" id="cx-token" placeholder="the key shown on your computer" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <label class="cx-l">…or paste the whole phone link</label>
+        <input class="input" id="cx-link" placeholder="https://apojidelegraphics.github.io/Orrery/app/#…" autocapitalize="off" autocorrect="off" spellcheck="false">
         <p id="cx-msg" class="pa" style="min-height:1em"></p>
         <div class="btns"><button class="b b2" id="cx-demo">Try the demo</button><button class="b b1" id="cx-go">Connect</button></div>
         <p style="font-size:12px">Your key is kept on this device and only sent to the address above. New here? <a href="../" style="color:var(--gold)">What is Orrery?</a></p></div>`;
       document.body.appendChild(el);
       el.querySelector('#cx-go').onclick = () => {
-        const server = clean(el.querySelector('#cx-server').value), token = el.querySelector('#cx-token').value.trim();
-        if (!server || !token) { el.querySelector('#cx-msg').textContent = 'Enter both the address and the key.'; return; }
+        const link = el.querySelector('#cx-link').value.trim();
+        if (link && link.includes('#')) {
+          const h = new URLSearchParams(link.slice(link.indexOf('#') + 1));
+          const c = h.get('server') && h.get('token') ? { server: clean(h.get('server')), token: h.get('token') } : (h.get('c') ? dec(h.get('c')) : null);
+          if (!c) { el.querySelector('#cx-msg').textContent = "That link doesn't look like an Orrery phone link."; return; }
+          save(c); demo = null; el.hidden = true; ready && ready(); return;
+        }
+        const server = clean(el.querySelector('#cx-server').value), token = el.querySelector('#cx-token').value.replace(/\s+/g, '');
+        if (!server || !token) { el.querySelector('#cx-msg').textContent = 'Enter both the address and the key (or paste the whole link).'; return; }
         save({ server, token }); demo = null; el.hidden = true; ready && ready();
       };
       el.querySelector('#cx-demo').onclick = () => { demo = makeDemo(); el.hidden = true; ready && ready(); };
     }
-    if (conn) el.querySelector('#cx-server').value = conn.server;
+    if (conn) el.querySelector('#cx-server').value = conn.server.replace(/^https:\/\//, '');
     el.querySelector('#cx-msg').textContent = msg || '';
     el.hidden = false;
   }
 
   const MSG = { 'bad-key': 'Your computer answered, but refused this key. Scan the QR code in Orrery → Phone again.',
-    unreachable: "Couldn't reach your computer. Is it awake, with Tailscale on and `tailscale serve` running?",
+    unreachable: "Couldn't reach your computer. Is it awake, with Tailscale on (on both devices) and Orrery → Phone → Share turned on?",
     'not-connected': '' };
 
   window.orrery = {
@@ -71,6 +100,8 @@
     open: (url) => { if (/^https:\/\//.test(url)) window.open(url, '_blank', 'noopener'); },
     onReady: (cb) => { ready = cb; },
     problem: async (code) => {
+      if (code === 'unreachable' && conn) return reconnecting();   // keep the connection; just try again
+      hideBanner();
       let msg = MSG[code] !== undefined ? MSG[code] : `Problem: ${code}`;
       if (code === 'bad-key' && lastWhy) msg += ` (${lastWhy})`;
       if (code === 'unreachable' && conn) {
@@ -80,7 +111,30 @@
       screen(msg);
     },
     forget: () => { save(null); location.reload(); },
+    ok: () => { hideBanner(); tries = 0; },
   };
+
+  // ---------- quiet reconnecting (phones drop the connection whenever the app is in the background) ----------
+  let tries = 0, timer = null;
+  function banner(text) {
+    let b = document.getElementById('cx-banner');
+    if (!b) { b = document.createElement('div'); b.id = 'cx-banner'; b.className = 'cx-banner'; document.body.appendChild(b); }
+    b.innerHTML = text; b.hidden = false;
+  }
+  function hideBanner() { const b = document.getElementById('cx-banner'); if (b) b.hidden = true; clearTimeout(timer); }
+  async function reconnecting() {
+    tries += 1;
+    let why = 'Reconnecting to your computer…';
+    if (tries > 3) {
+      try { const r = await fetch(conn.server + '/api/ping', { mode: 'cors', cache: 'no-store' }); why = r.ok ? 'Your computer answered but something blocked the request. Update Orrery on your computer.' : why; }
+      catch (_) { why = 'Can’t reach your computer right now. Is it awake, with Tailscale on? Retrying…'; }
+    }
+    banner(`<span class="spin"></span>${why}`);
+    clearTimeout(timer);
+    timer = setTimeout(() => ready && ready(), Math.min(15000, 2000 * tries));
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && conn) { tries = 0; ready && ready(); } });
+  addEventListener('online', () => { if (conn) { tries = 0; ready && ready(); } });
   addEventListener('DOMContentLoaded', () => { if (!conn && !demo) screen(''); });
 
   // ---------- demo data (made-up agents) so anyone can try the app ----------

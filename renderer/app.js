@@ -31,6 +31,7 @@ async function refresh() {
     state.agents = agents; state.overview = overview; state.orbitCfg = overview.orbit || {};
     if (state.sel && !agents.find((a) => a.name === state.sel)) { state.sel = null; state.open = false; }
     $('overlay').hidden = true;
+    if (window.orrery.ok) window.orrery.ok();
     renderSystem();
     if (!state.limitsAt || Date.now() - state.limitsAt > 120e3) { state.limitsAt = Date.now(); call('/api/limits').then((l) => { state.limits = l; renderSystemLimits(); if (state.view === 'usage') renderLimits(); }).catch(() => {}); }
     if (state.view !== 'system') await loadView(state.view);
@@ -457,11 +458,20 @@ function renderPhone() {
   if (link && ph.serving && window.qrcode) {
     try { const q = window.qrcode(0, 'M'); q.addData(link); q.make(); qr = q.createSvgTag({ cellSize: 5, margin: 3, scalable: true }); } catch (_) { qr = ''; }
   }
+  const host = ph.url ? ph.url.replace('https://', '') : '';
+  const keyShown = state.showKey ? S.esc(ph.token) : S.esc(String(ph.token || '').replace(/[^-]/g, '•'));
   box.innerHTML = `<div class="phone-grid"><div>
     ${step(1, ph.daemon_api, 'Orrery is running in the background', ph.daemon_api ? 'Your phone talks to Orrery’s background service on this computer.' : 'Not yet. <button class="b b1 sm" id="takeover3">Turn it on</button>')}
-    ${step(2, !!ph.url, 'Tailscale on this computer and your phone', ph.url ? `Signed in as this computer: <code>${S.esc(ph.url.replace('https://', ''))}</code>` : (ph.tailscale && ph.tailscale.backend && ph.tailscale.backend !== 'Running' ? `<span class="pa">Tailscale is installed but ${S.esc(ph.tailscale.backend === 'Stopped' ? 'turned off' : ph.tailscale.backend === 'NeedsLogin' ? 'not signed in' : 'not connected (' + ph.tailscale.backend + ')')}. Open the Tailscale app and connect.</span> <button class="b b2 sm" id="ph-recheck">Check again</button>` : '') || 'Install <b>Tailscale</b> (free) on this computer and on your phone, and sign in to the same account on both. Then come back here. <button class="b b2 sm" id="ph-get">Get Tailscale</button> <button class="b b2 sm" id="ph-recheck">Check again</button>')}
+    ${step(2, !!ph.url, 'Tailscale on this computer and your phone', ph.url ? `Signed in as this computer: <code>${S.esc(host)}</code>` : (ph.tailscale && ph.tailscale.backend && ph.tailscale.backend !== 'Running' ? `<span class="pa">Tailscale is installed but ${S.esc(ph.tailscale.backend === 'Stopped' ? 'turned off' : ph.tailscale.backend === 'NeedsLogin' ? 'not signed in' : 'not connected (' + ph.tailscale.backend + ')')}. Open the Tailscale app and connect.</span> <button class="b b2 sm" id="ph-recheck">Check again</button>` : '') || 'Install <b>Tailscale</b> (free) on this computer and on your phone, and sign in to the same account on both. Then come back here. <button class="b b2 sm" id="ph-get">Get Tailscale</button> <button class="b b2 sm" id="ph-recheck">Check again</button>')}
     ${step(3, ph.serving, 'Share Orrery with your phone', ph.serving ? 'Shared, only with devices signed in to your Tailscale.' : (ph.url ? '<button class="b b1 sm" id="phone-share">Share with my phone</button>' : 'Do step 2 first.') + (state.shareMsg ? `<div class="pa" style="margin-top:8px">${state.shareMsg}</div>` : ''))}
-    ${step(4, false, 'Scan the code with your phone', qr ? `Point your phone’s camera at the code, open the link, then “Add to Home Screen” to keep it like an app. Your key ends …${S.esc(String(ph.token || '').slice(-4))}.` : 'The code appears here once steps 1–3 are done.')}
+    ${step(4, false, 'Connect your phone (just once)', qr ? 'Point your phone’s camera at the code and open the link. Then tap Share → <b>Add to Home Screen</b> so it opens like an app and stays connected.' : 'The code appears here once steps 1–3 are done.')}
+    ${ph.url ? `<div class="typebox"><div class="pt">Or type these on your phone</div>
+      <div class="cx-l">Address</div><div class="keybox"><code>${S.esc(host)}</code><button class="mini-b" data-copy="${S.esc(host)}">Copy</button></div>
+      <div class="cx-l">Key</div><div class="keybox"><code>${keyShown}</code><button class="mini-b" id="key-show">${state.showKey ? 'Hide' : 'Show'}</button><button class="mini-b" data-copy="${S.esc(ph.token)}">Copy</button></div>
+      ${String(ph.token || '').length > 30 ? '<div class="sub2" style="margin-top:6px">This key is long. “New key” below makes a shorter one that’s easier to type.</div>' : ''}</div>` : ''}
+    <div class="typebox"><div class="pt">Disconnect</div>
+      <div class="pb">Stop sharing turns the phone connection off until you press Share again. A new key signs out every phone that's connected now; they reconnect by scanning the new code.</div>
+      <div class="btns" style="justify-content:flex-start"><button class="b b2 sm" id="phone-stop"${ph.serving ? '' : ' disabled'}>Stop sharing</button><button class="b b2 sm" id="phone-newkey">New key (sign out all phones)</button></div></div>
     </div><div class="qrbox">${qr ? `<div class="qr">${qr}</div><button class="b b2 sm" id="copy-phone" data-link="${S.esc(link)}">Copy link instead</button><div class="sub2" style="margin-top:6px">The code carries your private key. Only scan it with your own phone.</div>` : '<div class="qr empty">QR</div>'}</div></div>`;
 }
 
@@ -533,6 +543,18 @@ document.addEventListener('click', async (e) => {
     state.sharing = false; renderPhone(); return;
   }
   const op = e.target.closest('[data-open]'); if (op) { window.orrery.open(op.dataset.open); return; }
+  const cp2 = e.target.closest('[data-copy]'); if (cp2) { try { await navigator.clipboard.writeText(cp2.dataset.copy); toast('Copied'); } catch (_) { toast('Couldn’t copy'); } return; }
+  if (e.target.closest('#key-show')) { state.showKey = !state.showKey; renderPhone(); return; }
+  if (e.target.closest('#phone-stop')) {
+    if (!(await modal('Stop sharing with your phone?', '<p>Your phone won’t be able to reach Orrery until you press Share again. Your key stays the same.</p>', 'Stop sharing'))) return;
+    try { const r = await call('/api/phone/stop', {}); if (r.ok) { state.phone = r; toast('Stopped sharing'); } else toast(r.error); } catch (err) { toast('Error: ' + err.message); }
+    renderPhone(); return;
+  }
+  if (e.target.closest('#phone-newkey')) {
+    if (!(await modal('Make a new key?', '<p>Every phone connected now is signed out. To reconnect a phone, scan the new code (or type the new key).</p>', 'Make a new key'))) return;
+    try { state.phone = await call('/api/phone/new-key', {}); state.showKey = true; toast('New key made. Old phones are signed out.'); } catch (err) { toast('Error: ' + err.message); }
+    renderPhone(); return;
+  }
   if (e.target.closest('#ph-get')) { window.orrery.open('https://tailscale.com/download'); return; }
   if (e.target.closest('#ph-recheck')) { state.phone = await call('/api/phone').catch(() => null); renderPhone(); return; }
   if (e.target.closest('#takeover3')) return takeOver();

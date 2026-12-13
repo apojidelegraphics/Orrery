@@ -36,7 +36,8 @@ html = html.replace(/(href|src)="((?:app|shared|planets|web-bridge|fonts)\.(?:js
 html = html.replace('<!DOCTYPE html>', '<!DOCTYPE html>\n<!-- Built from renderer/ by scripts/build-web.js. Edit renderer/, then run: npm run web -->');
 fs.writeFileSync(path.join(out, 'index.html'), html);
 fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({
-  name: 'Orrery', short_name: 'Orrery', start_url: './', scope: './', display: 'standalone',
+  // no start_url: the home-screen icon opens the address you added it from, which carries your connection (#c=…)
+  name: 'Orrery', short_name: 'Orrery', scope: './', display: 'standalone',
   background_color: '#070a11', theme_color: '#070a11', description: 'Your Hermes agents, in orbit.',
   icons: [{ src: 'icon.png', sizes: '1024x1024', type: 'image/png', purpose: 'any' }, { src: 'icon-square.png', sizes: '1024x1024', type: 'image/png', purpose: 'maskable' }],
 }, null, 2) + '\n');
