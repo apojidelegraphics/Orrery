@@ -2,7 +2,7 @@
    The key stays on this device (localStorage) and is only ever sent to the server you entered. */
 (function () {
   const KEY = 'orrery.connection';
-  let ready = null, conn = load(), demo = null;
+  let ready = null, conn = load(), demo = null, lastWhy = '';
 
   function load() { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (_) { return null; } }
   function save(c) { conn = c; try { c ? localStorage.setItem(KEY, JSON.stringify(c)) : localStorage.removeItem(KEY); } catch (_) {} }
@@ -27,11 +27,11 @@
     try {
       const r = await fetch(conn.server + path, {
         method: body ? 'POST' : 'GET', mode: 'cors', cache: 'no-store',
-        headers: { Authorization: `Bearer ${conn.token}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bearer ${conn.token}`, 'X-Orrery-Key': conn.token, 'Content-Type': 'application/json' },
         body: body ? JSON.stringify(body) : undefined,
       });
       const data = await r.json().catch(() => ({}));
-      if (r.status === 401) return { error: 'bad-key' };
+      if (r.status === 401) { lastWhy = data.why || ''; return { error: 'bad-key' }; }
       return r.ok ? { data } : { error: data.error || `HTTP ${r.status}`, data };
     } catch (e) { return { error: 'unreachable' }; }
   }
@@ -41,7 +41,7 @@
     if (!el) {
       el = document.createElement('div'); el.id = 'connect'; el.className = 'overlay';
       el.innerHTML = `<div class="card glass"><h2>Connect to your Orrery</h2>
-        <p>Open <b>Orrery → Health</b> on your computer and tap <b>Copy phone link</b>, then open that link here. Or enter it by hand:</p>
+        <p>On your computer, open <b>Orrery → Phone</b> and scan the QR code with your phone's camera. Or enter it by hand:</p>
         <input class="input" id="cx-server" placeholder="https://your-mac.your-tailnet.ts.net" autocapitalize="off" autocorrect="off" spellcheck="false">
         <input class="input" id="cx-token" placeholder="Your Orrery key" style="margin-top:8px" autocapitalize="off" autocorrect="off" spellcheck="false" type="password">
         <p id="cx-msg" class="pa" style="min-height:1em"></p>
@@ -60,7 +60,7 @@
     el.hidden = false;
   }
 
-  const MSG = { 'bad-key': 'That key was refused. Copy a fresh phone link from the desktop app.',
+  const MSG = { 'bad-key': 'Your computer answered, but refused this key. Scan the QR code in Orrery → Phone again.',
     unreachable: "Couldn't reach your computer. Is it awake, with Tailscale on and `tailscale serve` running?",
     'not-connected': '' };
 
@@ -70,7 +70,15 @@
     retry: async () => ({ core: conn ? 'web' : null }),
     open: (url) => { if (/^https:\/\//.test(url)) window.open(url, '_blank', 'noopener'); },
     onReady: (cb) => { ready = cb; },
-    problem: (code) => screen(MSG[code] !== undefined ? MSG[code] : `Problem: ${code}`),
+    problem: async (code) => {
+      let msg = MSG[code] !== undefined ? MSG[code] : `Problem: ${code}`;
+      if (code === 'bad-key' && lastWhy) msg += ` (${lastWhy})`;
+      if (code === 'unreachable' && conn) {
+        try { const r = await fetch(conn.server + '/api/ping', { mode: 'cors', cache: 'no-store' }); if (r.ok) msg = 'Your computer answered but the request was blocked by the browser. Update Orrery on your computer and try again.'; }
+        catch (_) { msg = `Couldn't reach ${conn.server}. Is your computer awake, with Tailscale on (on both devices) and Orrery → Phone → Share turned on?`; }
+      }
+      screen(msg);
+    },
     forget: () => { save(null); location.reload(); },
   };
   addEventListener('DOMContentLoaded', () => { if (!conn && !demo) screen(''); });

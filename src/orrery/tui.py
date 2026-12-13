@@ -366,7 +366,7 @@ class OrreryApp(App):
             elif st.next_default and st.next_default != st.text:
                 t.append(f"next: {st.next_default}\n", MUTE)
         t.append("\n── Rings ────────────────────────────\n", DIM)
-        t.append("inner · middle · outer — set them in\n~/.hermes/orrery/config.json (\"orbit\")\n", MUTE)
+        t.append("core · specialists · watch — set them\nin the Settings tab (press ,)\n", MUTE)
         t.append("\n←→ pick planet   s set status\n", MUTE)
         self.query_one("#legend", Static).update(t)
 

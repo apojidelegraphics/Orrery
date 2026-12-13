@@ -109,13 +109,25 @@ def _phone_share() -> dict:
     if not exe:
         return {"ok": False, "error": "Tailscale isn't installed. Get it from tailscale.com, sign in, then try again."}
     port = int(config().get("api_port") or API_PORT)
+    import re
     try:
-        r = subprocess.run([exe, "serve", "--bg", str(port)], capture_output=True, text=True, timeout=30)
+        r = subprocess.run([exe, "serve", "--bg", str(port)], capture_output=True, text=True, timeout=25)
+        msg, code = (r.stdout or "") + (r.stderr or ""), r.returncode
+    except subprocess.TimeoutExpired as e:
+        # Tailscale waits here when serving isn't switched on for the tailnet yet; its message has the link.
+        out = e.stdout or b""
+        err = e.stderr or b""
+        msg = (out.decode("utf-8", "replace") if isinstance(out, bytes) else out) + (err.decode("utf-8", "replace") if isinstance(err, bytes) else err)
+        code = -1
     except Exception as e:
-        return {"ok": False, "error": f"Tailscale didn't answer ({type(e).__name__})"}
-    msg = (r.stdout + r.stderr).strip()
-    if r.returncode != 0:
-        return {"ok": False, "error": msg.splitlines()[-1][:300] if msg else "tailscale serve failed"}
+        return {"ok": False, "error": f"Tailscale didn't answer ({type(e).__name__}). Is the Tailscale app open and signed in?"}
+    link = re.search(r"https://login\.tailscale\.com/\S+", msg or "")
+    if link:
+        return {"ok": False, "enable_url": link.group(0).rstrip(".,"),
+                "error": "Tailscale needs one switch flipped first: open the link, turn on Serve (and HTTPS), then press Share again."}
+    if code != 0:
+        last = (msg or "").strip().splitlines()
+        return {"ok": False, "error": (last[-1][:300] if last else "tailscale serve failed") + ". Is the Tailscale app open and signed in?"}
     return {"ok": True, **_phone_info()}
 
 
@@ -171,7 +183,7 @@ class Handler(BaseHTTPRequestHandler):
         o = self._origin_ok()
         if o:
             self.send_header("Access-Control-Allow-Origin", o)
-            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Orrery-Key")
             self.send_header("Access-Control-Allow-Methods", "GET, POST")
             if self.headers.get("Access-Control-Request-Private-Network"):
                 self.send_header("Access-Control-Allow-Private-Network", "true")
@@ -179,17 +191,25 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def _authed(self) -> bool:
-        got = self.headers.get("Authorization", "").removeprefix("Bearer ").strip() if hasattr(str, "removeprefix") \
-            else self.headers.get("Authorization", "").replace("Bearer ", "", 1).strip()
-        if not secrets.compare_digest(got, token()):
-            self._send(401, {"error": "bad or missing token"})
-            return False
-        return True
+        auth = self.headers.get("Authorization", "")
+        got = auth[7:].strip() if auth.startswith("Bearer ") else auth.strip()
+        alt = self.headers.get("X-Orrery-Key", "").strip()
+        tok = token()
+        if (got and secrets.compare_digest(got, tok)) or (alt and secrets.compare_digest(alt, tok)):
+            return True
+        why = "no key was sent" if not (got or alt) else f"the key ending …{(alt or got)[-4:]} isn't this computer's key"
+        import logging
+        logging.getLogger("orrery.api").warning("refused a request from %s: %s (this computer's key ends …%s)",
+                                                self.headers.get("Origin") or "this computer", why, tok[-4:])
+        self._send(401, {"error": "bad or missing key", "why": why})
+        return False
 
     def do_GET(self):
+        path = urlparse(self.path).path
+        if path == "/api/ping":                   # no key needed: lets the phone app tell "can't reach" from "wrong key"
+            return self._send(200, {"orrery": True, "version": __version__})
         if not self._authed():
             return
-        path = urlparse(self.path).path
         if path == "/api/agents":
             return self._send(200, _agents_payload())
         if path == "/api/routines":

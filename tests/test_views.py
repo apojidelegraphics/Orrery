@@ -200,3 +200,29 @@ def test_activity_lists_recent_sessions(hermes):
     c.close()
     r = activity.recent()
     assert r[0]["agent"] == "juniper" and r[0]["title"] == "Fix the build" and r[0]["live"] and r[0]["tokens"] == 1000
+
+
+def test_api_ping_and_phone_key_header(hermes):
+    import json as _json
+    import socket
+    import urllib.error
+    import urllib.request
+    from orrery import api
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    srv = api.serve_background(port)
+    try:
+        base = f"http://127.0.0.1:{port}"
+        assert _json.loads(urllib.request.urlopen(base + "/api/ping").read())["orrery"] is True
+        req = urllib.request.Request(base + "/api/version", headers={"X-Orrery-Key": api.token()})
+        assert "version" in _json.loads(urllib.request.urlopen(req).read())
+        bad = urllib.request.Request(base + "/api/version", headers={"X-Orrery-Key": "nope-1234"})
+        try:
+            urllib.request.urlopen(bad)
+            assert False
+        except urllib.error.HTTPError as e:
+            body = _json.loads(e.read())
+            assert e.code == 401 and "1234" in body["why"] and api.token()[-4:] not in body["why"].replace("1234", "")
+    finally:
+        srv.shutdown()

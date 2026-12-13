@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 — 2026-12-13
+- **Phone setup without Terminal:** a new Phone page walks you through it (Orrery running → Tailscale → Share → scan the QR code). Sharing is one button, and if Tailscale needs Serve/HTTPS switched on, Orrery gives you the link to do it.
+- **Phone key fixed:** the phone app sends its key in a second header that proxies can't drop, explains what went wrong when a key is refused (and logs it on your computer), and can tell "can't reach your computer" from "wrong key".
+- **Fixed:** pressing Search left the window empty.
+- **New website:** not a preview any more. Shows the latest release, downloads the right file for your computer, and walks through features, phone, set-up and the terminal with fresh screenshots. Old preview pages redirect.
+- The terminal orbit legend points to the Settings tab for rings.
+
 ## 0.5.0 — 2026-12-13
 - **More of a Hermes dashboard:** new Activity page (recent conversations across every agent, live ones marked), Run now / Pause / Resume on routines, Restart gateway on Health, and a ⌘K command palette to jump to any page or agent or run an action. The status drawer shows each agent's tokens today, presence, role, next routine and recent conversations.
 - **The terminal does everything the app does:** new tabs (Activity, Usage with plan limits, Personas, Logs, Settings; `x`/`p`/`u` on Routines) and commands (`orrery activity`, `usage`, `limits`, `personas`, `logs -f`, `settings`, `gateway`, `phone`, `routines run|pause|resume`).

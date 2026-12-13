@@ -44,13 +44,13 @@ async function loadView(v) {
     if (v === 'handoffs') { state.handoffs = await call('/api/handoffs'); renderHandoffs(); }
     if (v === 'health') { state.health = await call('/api/health'); renderHealth(); }
     if (v === 'statuses') renderStatuses();
+    if (v === 'phone' && !state.sharing) { state.phone = await call('/api/phone').catch(() => null); renderPhone(); }
     if (v === 'activity') { state.activity = await call('/api/activity?limit=120'); renderActivity(); }
     if (v === 'personas' && !state.editing) { state.personas = await call('/api/personas'); renderPersonas(); }
     if (v === 'usage') { state.usage = await call('/api/usage'); renderUsage(); call('/api/limits').then((l) => { state.limits = l; renderLimits(); renderSystemLimits(); }).catch(() => {}); }
     if (v === 'logs' && ($('log-live').checked || !$('logs').textContent)) await loadLogs();
     if (v === 'settings' && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#settings'))) {
-      const [st, p] = await Promise.all([call('/api/settings'), call('/api/phone').catch(() => null)]);
-      state.settings = st; state.phone = p; renderSettings(); renderPhone();
+      state.settings = await call('/api/settings'); renderSettings();
     }
   } catch (e) { showProblem(e.message); }
 }
@@ -448,22 +448,21 @@ async function saveSettings() {
 
 function renderPhone() {
   const ph = state.phone, box = $('phone');
-  if (!ph || state.coreInfo.web) { box.hidden = true; return; }
-  box.hidden = false;
+  if (state.coreInfo.web) { box.innerHTML = '<p>You are already on the phone app.</p>'; return; }
+  if (!ph) { box.innerHTML = '<p class="sub2">Checking…</p>'; return; }
   const web = 'https://apojidelegraphics.github.io/Orrery/app/';
   const link = ph.url ? `${web}#server=${encodeURIComponent(ph.url)}&token=${encodeURIComponent(ph.token)}` : '';
-  box.innerHTML = `<h3>Use Orrery on your phone</h3>
-    <p>The phone app at <code>${S.esc(web)}</code> reaches this computer privately through <b>Tailscale</b> (installed on both, same account). Nothing is opened to the internet.</p>
-    ${!ph.daemon_api ? '<div class="pa" style="margin:8px 0">The status service isn\'t running yet, so there\'s nothing for the phone to reach. Use “Hand control to Orrery” above first.</div>' : ''}
-    <div class="frow"><span>1. Share with your tailnet</span><span>${ph.serving ? '<span class="ok">✓ shared</span>' : `<button class="b b1 sm" id="phone-share">Share with my phone</button>`}</span></div>
-    <div class="frow"><span>2. Send yourself the link</span><span>${link ? `<button class="b b2 sm" id="copy-phone" data-link="${S.esc(link)}">Copy phone link</button> <span class="sub2">It carries your private key: only send it to yourself.</span>` : '<span class="sub2">Shows up once Tailscale is running and signed in on this computer.</span>'}</span></div>
-    ${ph.url ? `<div class="frow"><span>Address</span><code>${S.esc(ph.url)}</code></div>` : ''}
-    <details style="margin-top:10px"><summary class="sub2" style="cursor:pointer">Do it in Terminal instead</summary>
-      <p class="sub2">On a Mac the Tailscale command lives inside the app, so <code>tailscale</code> alone isn't found. Either use Orrery's own command:</p>
-      <code class="cmd">orrery phone --share\norrery phone --link</code>
-      <p class="sub2">or call Tailscale by its full path:</p>
-      <code class="cmd">/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg ${ph.port}</code>
-      <p class="sub2">If it prints a link about enabling HTTPS, open it, turn HTTPS on for your tailnet, then run it again.</p></details>`;
+  const step = (n, done, title, body) => `<div class="pstep${done ? ' done' : ''}"><div class="pn">${done ? '✓' : n}</div><div><div class="pt">${title}</div><div class="pb">${body}</div></div></div>`;
+  let qr = '';
+  if (link && ph.serving && window.qrcode) {
+    try { const q = window.qrcode(0, 'M'); q.addData(link); q.make(); qr = q.createSvgTag({ cellSize: 5, margin: 3, scalable: true }); } catch (_) { qr = ''; }
+  }
+  box.innerHTML = `<div class="phone-grid"><div>
+    ${step(1, ph.daemon_api, 'Orrery is running in the background', ph.daemon_api ? 'Your phone talks to Orrery’s background service on this computer.' : 'Not yet. <button class="b b1 sm" id="takeover3">Turn it on</button>')}
+    ${step(2, !!ph.url, 'Tailscale on this computer and your phone', ph.url ? `Signed in as this computer: <code>${S.esc(ph.url.replace('https://', ''))}</code>` : 'Install <b>Tailscale</b> (free) on this computer and on your phone, and sign in to the same account on both. Then come back here. <button class="b b2 sm" id="ph-get">Get Tailscale</button> <button class="b b2 sm" id="ph-recheck">Check again</button>')}
+    ${step(3, ph.serving, 'Share Orrery with your phone', ph.serving ? 'Shared, only with devices signed in to your Tailscale.' : (ph.url ? '<button class="b b1 sm" id="phone-share">Share with my phone</button>' : 'Do step 2 first.') + (state.shareMsg ? `<div class="pa" style="margin-top:8px">${state.shareMsg}</div>` : ''))}
+    ${step(4, false, 'Scan the code with your phone', qr ? `Point your phone’s camera at the code, open the link, then “Add to Home Screen” to keep it like an app. Your key ends …${S.esc(String(ph.token || '').slice(-4))}.` : 'The code appears here once steps 1–3 are done.')}
+    </div><div class="qrbox">${qr ? `<div class="qr">${qr}</div><button class="b b2 sm" id="copy-phone" data-link="${S.esc(link)}">Copy link instead</button><div class="sub2" style="margin-top:6px">The code carries your private key. Only scan it with your own phone.</div>` : '<div class="qr empty">QR</div>'}</div></div>`;
 }
 
 // ---------- take over from live-status ----------
@@ -516,7 +515,7 @@ document.addEventListener('change', (e) => {
   if (r) call('/api/persona', { agent: r.dataset.role, role: r.value }).then(() => { toast('Role saved'); refresh(); }).catch((err) => toast('Error: ' + err.message));
 });
 document.addEventListener('click', async (e) => {
-  const nav = e.target.closest('.nav');
+  const nav = e.target.closest('.nav[data-view]');
   if (nav) {
     document.querySelectorAll('.nav').forEach((n) => n.classList.toggle('on', n === nav));
     state.view = nav.dataset.view;
@@ -528,7 +527,15 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('#rp-close')) return closePanel();
   if (e.target.closest('#takeover') || e.target.closest('#takeover2')) return takeOver();
   if (e.target.closest('#save-settings')) return saveSettings();
-  if (e.target.closest('#phone-share')) { toast('Asking Tailscale…'); try { const r = await call('/api/phone/share', {}); if (r.ok) { state.phone = r; renderPhone(); toast('Shared on your tailnet'); } else toast(r.error); } catch (err) { toast('Error: ' + err.message); } return; }
+  if (e.target.closest('#phone-share')) {
+    state.sharing = true; state.shareMsg = ''; toast('Asking Tailscale…');
+    try { const r = await call('/api/phone/share', {}); if (r.ok) { state.phone = r; toast('Shared with your phone'); } else { state.shareMsg = S.esc(r.error) + (r.enable_url ? ` <button class="b b2 sm" data-open="${S.esc(r.enable_url)}">Open Tailscale settings</button>` : ''); } } catch (err) { state.shareMsg = S.esc(err.message); }
+    state.sharing = false; renderPhone(); return;
+  }
+  const op = e.target.closest('[data-open]'); if (op) { window.orrery.open(op.dataset.open); return; }
+  if (e.target.closest('#ph-get')) { window.orrery.open('https://tailscale.com/download'); return; }
+  if (e.target.closest('#ph-recheck')) { state.phone = await call('/api/phone').catch(() => null); renderPhone(); return; }
+  if (e.target.closest('#takeover3')) return takeOver();
   const rtb = e.target.closest('[data-rt]');
   if (rtb) {
     const act = rtb.dataset.rt, label = { run: 'Run', pause: 'Pause', resume: 'Resume' }[act];
@@ -605,7 +612,7 @@ addEventListener('keydown', (e) => {
 let palItems = [], palSel = 0;
 function palSource() {
   const go = (v) => () => document.querySelector(`.nav[data-view="${v}"]`).click();
-  const pages = [['system', 'System'], ['statuses', 'Statuses'], ['activity', 'Activity'], ['handoffs', 'Handoffs'], ['routines', 'Routines'], ['personas', 'Personas'], ['usage', 'Usage & plan limits'], ['logs', 'Logs'], ['health', 'Health'], ['settings', 'Settings']]
+  const pages = [['system', 'System'], ['statuses', 'Statuses'], ['activity', 'Activity'], ['handoffs', 'Handoffs'], ['routines', 'Routines'], ['personas', 'Personas'], ['usage', 'Usage & plan limits'], ['logs', 'Logs'], ['health', 'Health'], ['phone', 'Phone (use Orrery on your phone)'], ['settings', 'Settings']]
     .map(([v, t]) => ({ k: 'Page', t, run: go(v) }));
   const agents = state.agents.map((a) => ({ k: 'Agent', t: `${a.title} — set status`, d: a.status.text, run: () => { document.querySelector('.nav[data-view="system"]').click(); select(a.name); setTimeout(() => $('rp-text').focus(), 350); } }));
   const acts = [
@@ -613,7 +620,7 @@ function palSource() {
     { k: 'Action', t: 'Clear every custom status', run: () => bulk(false) },
     { k: 'Action', t: 'Restart the Hermes gateway', run: () => { go('health')(); setTimeout(() => $('gw-restart').click(), 200); } },
     { k: 'Action', t: 'Hand control to Orrery / repair', run: () => takeOver() },
-    { k: 'Action', t: 'Copy phone link', run: () => { go('settings')(); } },
+    { k: 'Action', t: 'Set up my phone', run: () => { go('phone')(); } },
     { k: 'Action', t: 'Collapse or expand the sidebar', run: () => setRail(!$('app').classList.contains('mini')) },
   ];
   const rts = (state.routines || []).map((r) => ({ k: 'Routine', t: `Run “${r.name}” now`, d: r.agent, run: async () => { try { const x = await call('/api/routine', { agent: r.agent, id: r.id, action: 'run' }); toast(x.message || 'Queued'); } catch (err) { toast('Error: ' + err.message); } } }));
@@ -640,6 +647,7 @@ addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLow
 // ---------- start ----------
 async function boot() {
   state.coreInfo = await window.orrery.info();
+  if (state.coreInfo.web) { const pn = document.querySelector('.nav[data-view="phone"]'); if (pn) pn.hidden = true; }
   if (state.coreInfo.core) { await refresh(); } else if (state.coreInfo.error) { showProblem(state.coreInfo.error); }
 }
 window.orrery.onReady(boot);
