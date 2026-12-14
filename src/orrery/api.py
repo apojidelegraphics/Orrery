@@ -71,6 +71,18 @@ def _agents_payload():
     return out
 
 
+def _orbit_payload() -> dict:
+    from .orbit import placement, rings
+    c = config()
+    return {"orbit": placement(c), "rings": rings(c)}
+
+
+def _from_phone(headers) -> bool:
+    """True when a request came in through Tailscale (the phone app) rather than from this computer.
+    Adding agents and saving bot tokens is only allowed from the computer itself."""
+    return any(headers.get(h) for h in ("Tailscale-User-Login", "Tailscale-User-Name", "X-Forwarded-For", "X-Forwarded-Host"))
+
+
 # The phone/web app on GitHub Pages. It still needs your token for every request.
 DEFAULT_ORIGINS = ("https://apojidelegraphics.github.io",)
 API_PORT = 9230
@@ -79,7 +91,8 @@ API_PORT = 9230
 def _settings() -> dict:
     c = config()
     data = store.load()
-    return {"version": __version__, "orbit": c.get("orbit") or {}, "roles": c.get("roles") or {},
+    from .orbit import placement, rings
+    return {"version": __version__, "orbit": placement(c), "rings": rings(c), "roles": c.get("roles") or {},
             "rotate_minutes": int(data.get("rotate_minutes") or store.DEFAULT_ROTATE),
             "presence": store.presence_settings(data), "handoffs_dir": c.get("handoffs_dir") or "",
             "api_port": int(c.get("api_port") or API_PORT), "allowed_origins": c.get("allowed_origins") or [],
@@ -89,9 +102,11 @@ def _settings() -> dict:
 def _save_settings(body: dict) -> dict:
     from .info import save_config
     c = config()
-    if "orbit" in body:
-        o = body["orbit"] or {}
-        c["orbit"] = {k: [str(x) for x in (o.get(k) or [])] for k in ("inner", "middle", "outer")}
+    if "rings" in body or "orbit" in body:
+        from .orbit import clean_orbit, clean_rings, placement, rings
+        rl = clean_rings(body["rings"]) if "rings" in body else rings(c)
+        c["rings"] = rl
+        c["orbit"] = clean_orbit(body["orbit"] if "orbit" in body else placement(c), rl)
     if "handoffs_dir" in body:
         v = str(body["handoffs_dir"] or "").strip()
         if v:
@@ -292,6 +307,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, plan_limits(refresh=q.get("refresh") == "1"))
         if path == "/api/phone":
             return self._send(200, _phone_info())
+        if path == "/api/platforms":
+            from .platforms import catalog
+            return self._send(200, catalog())
+        if path == "/api/setup/agents":
+            from .agent_setup import found
+            from .orbit import rings
+            return self._send(200, {"agents": found(), "rings": rings(), "local": not _from_phone(self.headers)})
         if path == "/api/overview":
             from .daemon import heartbeat
             from .info import gateway
@@ -321,7 +343,7 @@ class Handler(BaseHTTPRequestHandler):
                                     "handoffs": [{"title": h.title, "sender": h.sender, "receiver": h.receiver, "status": h.status}
                                                  for h in hs[:4]],
                                     "gateway": gateway(), "tokens_today": use["today"], "hourly": use["hourly"],
-                                    "alerts": alerts[:4], "orbit": config().get("orbit") or {}})
+                                    "alerts": alerts[:4], **_orbit_payload()})
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
@@ -329,7 +351,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         n = int(self.headers.get("Content-Length") or 0)
         try:
-            body = json.loads(self.rfile.read(min(n, 65536)) or b"{}")
+            body = json.loads(self.rfile.read(min(n, 262144)) or b"{}")
         except json.JSONDecodeError:
             return self._send(400, {"error": "bad json"})
         path = urlparse(self.path).path
@@ -343,6 +365,8 @@ class Handler(BaseHTTPRequestHandler):
                 lines.append(f"Setup stopped: {type(e).__name__}")
                 return self._send(500, {"error": "setup failed", "lines": lines})
             return self._send(200, {"ok": True, "lines": lines})
+        if path.startswith("/api/setup/"):
+            return self._setup_post(path, body)
         if path == "/api/routine":
             from .info import routine_action
             a = find(str(body.get("agent", "")))
@@ -407,6 +431,36 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         self._send(404, {"error": "not found"})
+
+
+def _setup_post(self, path: str, body: dict):
+    from . import agent_setup, platforms
+    if _from_phone(self.headers):
+        return self._send(403, {"error": "Set agents up on your computer. The phone app can't save bot tokens."})
+    lines: list = []
+    try:
+        if path == "/api/setup/verify":
+            return self._send(200, platforms.verify(str(body.get("platform", "")), body.get("values") or {}))
+        if path == "/api/setup/check-name":
+            agent_setup.check_name(body.get("name"))
+            return self._send(200, {"ok": True})
+        if path == "/api/setup/save":
+            agent_setup.apply(str(body.get("agent", "")), body, lines.append)
+        elif path == "/api/setup/create":
+            name = agent_setup.create(body, lines.append)
+            body = dict(body, agent=name)
+        else:
+            return self._send(404, {"error": "not found"})
+        if body.get("restart"):
+            from .info import restart_gateway
+            ok, msg = restart_gateway()
+            lines.append("Restarted your agents" if ok else f"Restart didn't finish: {msg}")
+        return self._send(200, {"ok": True, "agent": body.get("agent"), "lines": lines})
+    except (ValueError, RuntimeError, OSError) as e:
+        return self._send(400, {"error": str(e), "lines": lines})
+
+
+Handler._setup_post = _setup_post
 
 
 def serve_background(port: int = API_PORT):

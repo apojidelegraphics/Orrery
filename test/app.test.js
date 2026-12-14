@@ -14,7 +14,7 @@ t('package.json builds for mac, windows and linux', () => {
   assert.ok(pkg.build.extraResources.some((r) => r.from === 'bin/'), 'core binary is bundled');
 });
 t('app files exist and have no inline scripts', () => {
-  for (const f of ['main.js', 'preload.js', 'renderer/index.html', 'renderer/app.js', 'renderer/app.css', 'renderer/shared.js', 'renderer/planets.js', 'renderer/web-bridge.js', 'renderer/fonts.css', 'renderer/fonts/inter-latin-400-normal.woff2', 'assets/icon.png']) {
+  for (const f of ['main.js', 'preload.js', 'renderer/index.html', 'renderer/app.js', 'renderer/setup.js', 'renderer/app.css', 'renderer/shared.js', 'renderer/planets.js', 'renderer/web-bridge.js', 'renderer/fonts.css', 'renderer/fonts/inter-latin-400-normal.woff2', 'assets/icon.png']) {
     assert.ok(fs.existsSync(path.join(root, f)), `${f} missing`);
   }
   const html = fs.readFileSync(path.join(root, 'renderer/index.html'), 'utf8');
@@ -28,17 +28,17 @@ t('planets: every agent gets a stable look', () => {
   if (P.TYPES.length < 4) throw new Error('types');
 });
 t('phone/web app is built from the same screens', () => {
-  for (const f of ['index.html', 'app.js', 'app.css', 'planets.js', 'shared.js', 'web-bridge.js', 'manifest.webmanifest']) {
+  for (const f of ['index.html', 'app.js', 'setup.js', 'app.css', 'planets.js', 'shared.js', 'web-bridge.js', 'manifest.webmanifest']) {
     if (!fs.existsSync(path.join(root, 'docs/app', f))) throw new Error('docs/app/' + f + ' missing (run npm run web)');
   }
-  for (const f of ['app.js', 'app.css', 'planets.js', 'shared.js', 'web-bridge.js']) {
+  for (const f of ['app.js', 'setup.js', 'app.css', 'planets.js', 'shared.js', 'web-bridge.js']) {
     if (fs.readFileSync(path.join(root, 'docs/app', f), 'utf8') !== fs.readFileSync(path.join(root, 'renderer', f), 'utf8')) throw new Error('docs/app/' + f + ' is out of date (run npm run web)');
   }
   const html = fs.readFileSync(path.join(root, 'docs/app/index.html'), 'utf8');
   if (!html.includes('web-bridge.js') || /<script>(?!<)/.test(html)) throw new Error('web index');
 });
 t('renderer scripts parse', () => {
-  for (const f of ['renderer/app.js', 'renderer/shared.js', 'renderer/planets.js', 'renderer/web-bridge.js', 'main.js', 'preload.js', 'scripts/build-web.js']) new Function(fs.readFileSync(path.join(root, f), 'utf8').replace(/^#!.*\n/, ''));
+  for (const f of ['renderer/app.js', 'renderer/setup.js', 'renderer/shared.js', 'renderer/planets.js', 'renderer/web-bridge.js', 'main.js', 'preload.js', 'scripts/build-web.js']) new Function(fs.readFileSync(path.join(root, f), 'utf8').replace(/^#!.*\n/, ''));
 });
 t('time left labels', () => {
   const now = Date.parse('2026-12-11T16:00:00');
@@ -52,6 +52,29 @@ t('rings: config wins, then order', () => {
   assert.equal(S.ringFor(3, 7, {}, 'a'), 1);
   assert.equal(S.ringFor(6, 7, {}, 'a'), 2);
   assert.equal(S.ringFor(6, 7, { inner: ['boss'] }, 'boss'), 0);
+});
+t('custom rings: any number, names, order around the ring', () => {
+  const R = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }, { id: 'e' }];
+  assert.equal(S.ringFor(0, 5, { d: ['x'] }, 'x', R), 3);
+  assert.equal(S.ringFor(4, 5, {}, 'y', R), 4);
+  assert.equal(S.ringFor(0, 1, {}, 'y', [{ id: 'only' }]), 0);
+  assert.deepEqual(S.ringOrder(['m', 'k', 'z'], ['z', 'm']), ['z', 'm', 'k']);
+  assert.equal(S.ringRadius(0, 5), 0.36); assert.ok(Math.abs(S.ringRadius(4, 5) - 0.97) < 1e-9);
+  assert.ok(S.ringSpeed(0, 4) > S.ringSpeed(3, 4));
+  assert.equal(S.ease(0), 0); assert.equal(S.ease(1), 1); assert.ok(S.ease(.5) > .4 && S.ease(.5) < .6);
+});
+t('branding: Apoji Instruments project, made by Apoji Delegraphics, Apoji Group copyright', () => {
+  assert.ok(/Apoji Instruments/.test(S.BRAND_LINE) && /Apoji Delegraphics/.test(S.BRAND_LINE) && /© 2026 Apoji Group/.test(S.BRAND_LINE));
+  const pkg = require(path.join(root, 'package.json'));
+  assert.ok(/Apoji Group/.test(pkg.build.copyright));
+  assert.ok(/Apoji Group/.test(fs.readFileSync(path.join(root, 'LICENSE'), 'utf8')));
+});
+t('the setup screen never keeps tokens after saving, and the phone can\'t add agents', () => {
+  const js = fs.readFileSync(path.join(root, 'renderer/setup.js'), 'utf8');
+  assert.ok(/wz\.values = \{\};\s+\/\/ forget the tokens/.test(js));
+  assert.ok(/autocomplete="off"/.test(js));
+  const api = fs.readFileSync(path.join(root, 'src/orrery/api.py'), 'utf8');
+  assert.ok(/Tailscale-User-Login/.test(api) && /403/.test(api));
 });
 t('escaping', () => assert.equal(S.esc('<b>"x"</b>'), '&lt;b&gt;&quot;x&quot;&lt;/b&gt;'));
 console.log(`\n${n} app checks passed`);

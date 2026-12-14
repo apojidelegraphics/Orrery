@@ -106,9 +106,11 @@ def restart_gateway(say: Callable[[str], None]) -> bool:
     return ok
 
 
-def install_plugin(say: Callable[[str], None], replace_live_status: bool = False) -> int:
+def install_plugin(say: Callable[[str], None], replace_live_status: bool = False, only: Optional[str] = None) -> int:
     n = 0
     for prof in _profiles():
+        if only and prof.name != only:
+            continue
         dest = prof / "plugins" / PLUGIN_NAME
         if dest.exists():
             shutil.rmtree(dest)

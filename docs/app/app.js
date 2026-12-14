@@ -3,7 +3,7 @@
 const S = window.OrreryShared, PL = window.OrreryPlanets;
 const $ = (id) => document.getElementById(id);
 const state = { agents: [], overview: null, routines: [], handoffs: [], health: [], phone: null, sel: null, open: false, hover: null,
-  dur: '2h', view: 'system', orbitCfg: {}, planets: {}, coreInfo: {} };
+  dur: '2h', view: 'system', orbitCfg: {}, rings: S.DEFAULT_RINGS, planets: {}, coreInfo: {}, zoom: { v: 0, from: 0, to: 0, at: 0 } };
 const store = { get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
 
 // ---------- starfield ----------
@@ -28,12 +28,13 @@ async function call(path, body) {
 async function refresh() {
   try {
     const [agents, overview] = await Promise.all([call('/api/agents'), call('/api/overview')]);
-    state.agents = agents; state.overview = overview; state.orbitCfg = overview.orbit || {};
+    state.agents = agents; state.overview = overview; state.orbitCfg = overview.orbit || {}; state.rings = (overview.rings && overview.rings.length) ? overview.rings : S.DEFAULT_RINGS;
     if (state.sel && !agents.find((a) => a.name === state.sel)) { state.sel = null; state.open = false; }
     $('overlay').hidden = true;
     if (window.orrery.ok) window.orrery.ok();
     renderSystem();
     if (!state.limitsAt || Date.now() - state.limitsAt > 120e3) { state.limitsAt = Date.now(); call('/api/limits').then((l) => { state.limits = l; renderSystemLimits(); if (state.view === 'usage') renderLimits(); }).catch(() => {}); }
+    if (window.OrrerySetup && (!state.setupAt || Date.now() - state.setupAt > 60e3) && state.view !== 'agents') { state.setupAt = Date.now(); window.OrrerySetup.load(); }
     if (state.view !== 'system') await loadView(state.view);
   } catch (e) {
     showProblem(e.message);
@@ -45,9 +46,10 @@ async function loadView(v) {
     if (v === 'handoffs') { state.handoffs = await call('/api/handoffs'); renderHandoffs(); }
     if (v === 'health') { state.health = await call('/api/health'); renderHealth(); }
     if (v === 'statuses') renderStatuses();
+    if (v === 'agents' && window.OrrerySetup && !window.OrrerySetup.isOpen() && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#agents'))) await window.OrrerySetup.load();
     if (v === 'phone' && !state.sharing) { state.phone = await call('/api/phone').catch(() => null); renderPhone(); }
     if (v === 'activity') { state.activity = await call('/api/activity?limit=120'); renderActivity(); }
-    if (v === 'personas' && !state.editing) { state.personas = await call('/api/personas'); renderPersonas(); }
+    if (v === 'personas' && !state.editing && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#personas'))) { state.personas = await call('/api/personas'); renderPersonas(); }
     if (v === 'usage') { state.usage = await call('/api/usage'); renderUsage(); call('/api/limits').then((l) => { state.limits = l; renderLimits(); renderSystemLimits(); }).catch(() => {}); }
     if (v === 'logs' && ($('log-live').checked || !$('logs').textContent)) await loadLogs();
     if (v === 'settings' && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#settings'))) {
@@ -171,14 +173,26 @@ async function renderDrawerExtras(a) {
 }
 
 // ---------- orbit (canvas) ----------
-let TILT = 0.5; const RINGS = [0.36, 0.66, 0.97], SPEED = [0.00016, 0.0001, 0.000065];
+let TILT = 0.5;
+const ZOOM_MS = 650, ZOOM_SCALE = 2.1;
+// Zoom toward the planet you click (and back out when the drawer closes).
+function zoomTo(on) {
+  const z = state.zoom, now = performance.now();
+  if ((z.to === 1) === on) return;
+  z.from = z.v; z.to = on ? 1 : 0; z.at = now;
+}
+function zoomNow(now) {
+  const z = state.zoom, k = Math.min(1, (now - z.at) / ZOOM_MS);
+  z.v = z.from + (z.to - z.from) * S.ease(k);
+  return z.v;
+}
 const cv = $('orbit'), cx2 = cv.getContext('2d');
 let hits = [], shift = 0, t0 = performance.now();
 
 function geometry() {
   const W = cv.clientWidth, H = cv.clientHeight, mobile = innerWidth <= 760;
   TILT = mobile ? 0.64 : 0.5;
-  const want = state.open && !mobile ? -Math.min(parseInt(getComputedStyle(document.documentElement).getPropertyValue('--drawer')) / 2, W * .25) : 0;
+  const want = state.open && !mobile && !state.zoom.to ? -Math.min(parseInt(getComputedStyle(document.documentElement).getPropertyValue('--drawer')) / 2, W * .25) : 0;
   shift += (want - shift) * .12;
   const rx = Math.min(W * .45, (H * .44) / TILT), cx = W / 2 + shift, cy = H / 2;
   return { W, H, cx, cy, rx, mobile };
@@ -195,37 +209,51 @@ function drawOrbit(t) {
   const d = devicePixelRatio || 1, g = geometry(), { W, H, cx, cy, rx } = g, ctx = cx2;
   if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
   ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, W, H);
-  const A = state.agents, n = A.length;
+  const A = state.agents, n = A.length, RL = state.rings, NR = RL.length;
+  // camera: zoom toward the selected planet (computed below once we know where it is)
+  const zv = zoomNow(t + t0);
   // nebula glow behind the system
   const neb = ctx.createRadialGradient(cx, cy, 0, cx, cy, rx * 1.1);
   neb.addColorStop(0, 'rgba(120,110,200,.10)'); neb.addColorStop(.5, 'rgba(60,90,170,.05)'); neb.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = neb; ctx.fillRect(0, 0, W, H);
+  // positions (needed first, so the camera can follow the selected planet)
+  const rings = A.map((a, i) => S.ringFor(i, n, state.orbitCfg, a.name, RL));
+  const base = g.mobile ? Math.max(9, rx * .055) : Math.max(14, Math.min(40, rx * .06));
+  const P = A.map((a, i) => {
+    const ring = rings[i], R = S.ringRadius(ring, NR) * rx;
+    const mates = S.ringOrder(A.filter((_, j) => rings[j] === ring).map((b) => b.name), state.orbitCfg[(RL[ring] || {}).id]), k = mates.indexOf(a.name);
+    const speed = S.ringSpeed(ring, NR) * (a.status.kind === 'task' ? 1.8 : 1);
+    const ang = (k / mates.length) * Math.PI * 2 + ring * 1.1 + t * speed;
+    const x = cx + R * Math.cos(ang), y = cy + R * TILT * Math.sin(ang);
+    const depth = (Math.sin(ang) + 1) / 2;                      // 0 = far, 1 = near
+    const r = base * (0.72 + 0.42 * depth) * (ring === 0 ? 1.12 : ring === NR - 1 && NR > 1 ? .9 : 1) * (a.name === state.sel ? 1.12 : 1);
+    return { a, i, R, ang, x, y, r, depth, speed };
+  });
+  const focus = P.find((q) => q.a.name === state.sel);
+  const cam = { s: 1, fx: 0, fy: 0, px: 0, py: 0 };
+  if (focus && zv > 0.001) {
+    const fx = g.mobile ? W / 2 : (state.open ? W * .3 : W / 2), fy = g.mobile ? H * .4 : H / 2;
+    // the camera glides to a newly picked planet instead of jumping
+    const cp = state.camP && zv > .02 ? state.camP : { x: focus.x, y: focus.y };
+    cp.x += (focus.x - cp.x) * .16; cp.y += (focus.y - cp.y) * .16; state.camP = cp;
+    cam.s = 1 + (ZOOM_SCALE - 1) * zv; cam.px = cp.x; cam.py = cp.y;
+    cam.fx = cp.x + (fx - cp.x) * zv; cam.fy = cp.y + (fy - cp.y) * zv;
+  }
+  state.cam = cam;
+  ctx.save();
+  if (cam.s !== 1) { ctx.translate(cam.fx, cam.fy); ctx.scale(cam.s, cam.s); ctx.translate(-cam.px, -cam.py); }
   // orbit rings
-  const labels = ['CORE', 'SPECIALISTS', 'WATCH & GUESTS'];
-  RINGS.forEach((rr, i) => {
-    const a = rx * rr, b = a * TILT;
+  RL.forEach((rg, i) => {
+    const a = rx * S.ringRadius(i, NR), b = a * TILT, spd = S.ringSpeed(i, NR);
     const lg = ctx.createLinearGradient(cx - a, 0, cx + a, 0);
     lg.addColorStop(0, 'rgba(160,180,235,.06)'); lg.addColorStop(.5, 'rgba(190,205,245,.30)'); lg.addColorStop(1, 'rgba(160,180,235,.06)');
     ctx.strokeStyle = lg; ctx.lineWidth = 1.2; ctx.setLineDash(i === 1 ? [2, 6] : []);
     ctx.beginPath(); ctx.ellipse(cx, cy, a, b, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
     for (let k = 0; k < 36; k++) {        // slow-moving tick marks give the rings depth
-      const ang = k / 36 * Math.PI * 2 + t * SPEED[i] * .35, px = cx + a * Math.cos(ang), py = cy + b * Math.sin(ang);
+      const ang = k / 36 * Math.PI * 2 + t * spd * .35, px = cx + a * Math.cos(ang), py = cy + b * Math.sin(ang);
       ctx.fillStyle = `rgba(200,212,250,${.08 + .18 * (Math.sin(ang) + 1) / 2})`; ctx.beginPath(); ctx.arc(px, py, .9, 0, 7); ctx.fill();
     }
-    if (!g.mobile || i === 2) ringLabel(ctx, labels[i], cx, cy - b - 8);
-  });
-  // positions
-  const rings = A.map((a, i) => S.ringFor(i, n, state.orbitCfg, a.name));
-  const base = g.mobile ? Math.max(9, rx * .055) : Math.max(14, Math.min(40, rx * .06));
-  const P = A.map((a, i) => {
-    const ring = rings[i], R = RINGS[ring] * rx;
-    const mates = rings.map((r, j) => (r === ring ? j : -1)).filter((j) => j >= 0), k = mates.indexOf(i);
-    const speed = SPEED[ring] * (a.status.kind === 'task' ? 1.8 : 1);
-    const ang = (k / mates.length) * Math.PI * 2 + ring * 1.1 + t * speed;
-    const x = cx + R * Math.cos(ang), y = cy + R * TILT * Math.sin(ang);
-    const depth = (Math.sin(ang) + 1) / 2;                      // 0 = far, 1 = near
-    const r = base * (0.72 + 0.42 * depth) * (ring === 0 ? 1.12 : ring === 2 ? .9 : 1) * (a.name === state.sel ? 1.12 : 1);
-    return { a, i, R, ang, x, y, r, depth, speed };
+    if ((!g.mobile || i === NR - 1) && zv < .5) { ctx.globalAlpha = 1 - zv * 2; ringLabel(ctx, String(rg.name || '').toUpperCase(), cx, cy - b - 8); ctx.globalAlpha = 1; }
   });
   const sunR = Math.max(20, Math.min(52, rx * .075));
   hits = [];
@@ -261,7 +289,8 @@ function drawOrbit(t) {
     ctx.fillText(a.title, x, ly0);
     if ((work || custom) && !g.mobile) { ctx.font = '600 9.5px Inter, sans-serif'; ctx.fillStyle = work ? '#8fb8ff' : '#d9b26f'; ctx.fillText(work ? 'WORKING' : `CUSTOM · ${a.status.left || ''}`, x, ly0 + 13); }
     ctx.shadowBlur = 0;
-    hits.push({ name: a.name, x, y, r: Math.max(r * 1.5, 22) });
+    const sx = cam.s === 1 ? x : cam.fx + (x - cam.px) * cam.s, sy = cam.s === 1 ? y : cam.fy + (y - cam.py) * cam.s;
+    hits.push({ name: a.name, x: sx, y: sy, r: Math.max(r * 1.5 * cam.s, 22) });
   };
   P.filter((q) => q.y < cy).sort((a, b) => a.y - b.y).forEach(drawOne);
   // the sun (you)
@@ -277,10 +306,11 @@ function drawOrbit(t) {
   ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(cx, cy, sunR, 0, 7); ctx.fill();
   ctx.fillStyle = 'rgba(139,146,168,.9)'; ctx.font = '600 10px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Y O U', cx, cy + sunR * 1.9 + 14);
   P.filter((q) => q.y >= cy).sort((a, b) => a.y - b.y).forEach(drawOne);
+  ctx.restore();
   hits.reverse();                         // front-most first for clicks
   // callout for the hovered (or selected, when the drawer is closed) planet
   const show = state.hover || (!state.open && state.sel), q = P.find((p) => p.a.name === show), c = $('callout');
-  if (q && !g.mobile) {
+  if (q && !g.mobile && zv < .05) {
     const a = q.a; c.hidden = false;
     const html = `<div class="t"><span class="ball" style="width:12px;height:12px;${ballStyle(q.i)}"></span>${S.esc(a.title)} <small>${a.platforms.map((p) => S.SHORT[p] || p).join(' ')}</small></div><div class="s">${S.esc(a.status.text || 'No status')}</div><div class="m"><span class="k-${a.status.kind}">${S.kindLabel(a.status.kind)}${a.status.left ? ' · ' + a.status.left + ' left' : ''}</span><span>${a.next_routine ? '◷ ' + S.esc(a.next_routine.name) : ''}</span></div>`;
     if (c.dataset.html !== html) { c.innerHTML = html; c.dataset.html = html; }
@@ -350,7 +380,7 @@ function renderPersonas() {
   const P = state.personas || [];
   $('n-personas').textContent = '';
   $('personas').innerHTML = P.map((p) => { const i = state.agents.findIndex((a) => a.name === p.name); return `<div class="pcard glass">
-    <div class="h"><span class="ball" style="${ballStyle(Math.max(0, i))}"></span><div style="flex:1;min-width:0"><h3>${S.esc(p.title)}</h3><input class="role" data-role="${S.esc(p.name)}" value="${S.esc(p.role)}" placeholder="Add a role (e.g. orchestrator)" maxlength="40"></div></div>
+    <div class="h"><span class="ball" style="${ballStyle(Math.max(0, i))}"></span><div style="flex:1;min-width:0"><h3>${S.esc(p.title)}</h3><input class="role" data-role="${S.esc(p.name)}" data-saved="${S.esc(p.role)}" value="${S.esc(p.role)}" placeholder="Add a role (e.g. orchestrator)" maxlength="40"><span class="role-note"></span></div></div>
     <div class="meta">${p.model ? `<span class="tag">${S.esc(p.model)}</span>` : ''}${p.platforms.map((x) => `<span class="tag">${S.esc(x)}</span>`).join('')}</div>
     <pre class="soul">${S.esc(p.soul ? p.soul.slice(0, 900) : 'No SOUL.md yet. Hermes uses its default personality.')}</pre>
     <div class="btns" style="margin-top:2px"><button class="b b2" data-soul="${S.esc(p.name)}">${p.has_soul ? 'Edit persona' : 'Write a persona'}</button></div></div>`; }).join('') || '<div class="empty">No agents found.</div>';
@@ -422,7 +452,8 @@ $('log-q').addEventListener('input', () => { clearTimeout(loadLogs.t); loadLogs.
 const PRES = [['online', 'Online (green)'], ['idle', 'Idle (moon)'], ['dnd', 'Do not disturb'], ['invisible', 'Invisible']];
 function renderSettings() {
   const st = state.settings; if (!st) return;
-  const ring = (n) => (st.orbit.inner || []).includes(n) ? 'inner' : (st.orbit.middle || []).includes(n) ? 'middle' : (st.orbit.outer || []).includes(n) ? 'outer' : '';
+  const RL = st.rings && st.rings.length ? st.rings : S.DEFAULT_RINGS, O = st.orbit || {};
+  const ring = (n) => { const r = RL.find((x) => (O[x.id] || []).includes(n)); return r ? r.id : ''; };
   const opt = (list, v) => list.map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${t}</option>`).join('');
   $('settings').innerHTML = `
   <div class="sset glass"><h3>Presence</h3><p>The dot next to each bot's name on Discord. Agents show “working” while they use tools and for a while after, then switch to “not working”.</p>
@@ -431,20 +462,41 @@ function renderSettings() {
     <div class="frow"><span>Switch after</span><span><input class="input small" type="number" min="0" max="1440" data-set="presence.idle_after" value="${st.presence.idle_after}"> minutes without activity</span></div></div>
   <div class="sset glass"><h3>Default statuses</h3><p>How often each agent moves to its next default line. Each agent can override this in its status drawer.</p>
     <div class="frow"><span>Rotate every</span><span><input class="input small" type="number" min="1" max="1440" data-set="rotate_minutes" value="${st.rotate_minutes}"> minutes</span></div></div>
-  <div class="sset glass"><h3>Orbit</h3><p>Which ring each agent sits on. Auto puts the first agents in the core.</p>
-    <div class="ringgrid">${st.agents.map((n) => `<label>${S.esc(n[0].toUpperCase() + n.slice(1))}<select class="sel" data-ring="${S.esc(n)}">${opt([['', 'Auto'], ['inner', 'Core'], ['middle', 'Specialists'], ['outer', 'Watch & guests']], ring(n))}</select></label>`).join('')}</div></div>
+  <div class="sset glass"><h3>Orbit</h3><p>Your rings, from the one closest to you outward. Rename them, add up to six, and pick where each agent sits. Agents on Auto are spread out for you.</p>
+    <div class="ringed">${RL.map((r, k) => `<div class="ringrow"><span class="rdot" style="--k:${k}"></span><input class="input small" data-ringname="${S.esc(r.id)}" value="${S.esc(r.name)}" maxlength="24" placeholder="Ring name"><span class="sub2">${(O[r.id] || []).length} placed</span><button class="mini-b" data-ringmove="${k}:-1" title="Move in"${k ? '' : ' disabled'}>↑</button><button class="mini-b" data-ringmove="${k}:1" title="Move out"${k < RL.length - 1 ? '' : ' disabled'}>↓</button><button class="mini-b" data-ringdel="${k}" title="Remove ring"${RL.length > 1 ? '' : ' disabled'}>×</button></div>`).join('')}
+      <button class="b b2 sm" id="ring-add"${RL.length >= 6 ? ' disabled' : ''}>+ Add a ring</button></div>
+    <div class="ringgrid">${st.agents.map((n) => { const rid = ring(n), L = O[rid] || [], pos = L.indexOf(n);
+      return `<label>${S.esc(n[0].toUpperCase() + n.slice(1))}<span class="rsel"><select class="sel" data-ring="${S.esc(n)}">${opt([['', 'Auto']].concat(RL.map((r) => [r.id, r.name])), rid)}</select>${rid ? `<select class="sel" data-pos="${S.esc(n)}" title="Order around the ring">${L.map((_, k) => `<option value="${k}"${k === pos ? ' selected' : ''}>${k + 1}${k === 0 ? 'st' : k === 1 ? 'nd' : k === 2 ? 'rd' : 'th'}</option>`).join('')}</select>` : ''}</span></label>`; }).join('')}</div></div>
   <div class="sset glass"><h3>Handoffs</h3><p>The folder where your agents leave work for each other (markdown files).</p>
     <div class="frow"><span>Handoffs folder</span><input class="input small" data-set="handoffs_dir" value="${S.esc(st.handoffs_dir)}" placeholder="e.g. ~/.hermes/shared/handoffs"></div></div>
   <div class="sset glass"><h3>Status service</h3><p>The background service that puts statuses on Discord and Telegram and serves the phone app.</p>
     <div class="btns" style="max-width:520px"><button class="b b1 sm" id="takeover2">Hand control to Orrery / repair</button></div>
     <div class="frow" style="margin-top:12px"><span>Version</span><span>Orrery ${S.esc(st.version)} · phone/web API on 127.0.0.1:${st.api_port}</span></div></div>
+  <div class="sset glass about"><h3>About</h3>${S.BRAND_HTML}</div>
   <div class="sub2" style="margin:10px 4px">Changes save as you make them.</div>`;
 }
-async function saveSettings() {
-  const body = { presence: {}, orbit: { inner: [], middle: [], outer: [] } };
+function orbitFromForm() {
+  const rings = [...document.querySelectorAll('[data-ringname]')].map((el) => ({ id: el.dataset.ringname, name: el.value.trim() || 'Ring' }));
+  const placed = {};
+  document.querySelectorAll('[data-ring]').forEach((el) => {
+    if (!el.value) return;
+    const prev = (state.settings.orbit[el.value] || []).indexOf(el.dataset.ring), ps = document.querySelector(`[data-pos="${CSS.escape(el.dataset.ring)}"]`);
+    const pos = ps && prev >= 0 ? parseInt(ps.value, 10) : 1e6;      // moved to a new ring: goes at the end
+    (placed[el.value] = placed[el.value] || []).push({ n: el.dataset.ring, pos, prev: prev < 0 ? 1e6 : prev });
+  });
+  const orbit = {};
+  for (const [k, L] of Object.entries(placed)) {
+    // the agent whose position you just changed takes that slot; the others keep their order
+    const moved = L.find((x) => x.pos !== x.prev && x.pos < 1e6), rest = L.filter((x) => x !== moved).sort((a, b) => a.prev - b.prev).map((x) => x.n);
+    if (moved) rest.splice(Math.min(moved.pos, rest.length), 0, moved.n);
+    orbit[k] = rest;
+  }
+  return { rings, orbit };
+}
+async function saveSettings(over) {
+  const body = { presence: {}, ...orbitFromForm(), ...(over || {}) };
   document.querySelectorAll('[data-set]').forEach((el) => { const k = el.dataset.set; if (k.startsWith('presence.')) body.presence[k.slice(9)] = el.value; else body[k] = el.type === 'number' ? parseInt(el.value, 10) : el.value; });
-  document.querySelectorAll('[data-ring]').forEach((el) => { if (el.value) body.orbit[el.value].push(el.dataset.ring); });
-  try { state.settings = await call('/api/settings', body); toast('Saved'); refresh(); } catch (e) { toast('Error: ' + e.message); }
+  try { state.settings = await call('/api/settings', body); toast('Saved'); if (over) renderSettings(); refresh(); } catch (e) { toast('Error: ' + e.message); }
 }
 
 function renderPhone() {
@@ -512,8 +564,8 @@ async function bulk(set) {
     $('bulk-text').value = ''; toast(set ? `Set for all ${state.agents.length} agents` : 'Cleared every custom status'); await refresh();
   } catch (e) { toast('Error: ' + e.message); }
 }
-function select(name) { state.sel = name; state.open = true; renderSystem(); }
-function closePanel() { state.open = false; renderPanel(); }
+function select(name) { state.sel = name; state.open = true; if (state.view === 'system') zoomTo(true); renderSystem(); }
+function closePanel() { state.open = false; zoomTo(false); renderPanel(); }
 function current() { return state.agents.find((a) => a.name === state.sel); }
 async function saveDefaults(list) { const a = current(); await call('/api/defaults', { agent: a.name, defaults: list }); await refresh(); }
 function setRail(mini) { $('app').classList.toggle('mini', mini); store.set('orrery.rail', mini ? 'mini' : 'full'); }
@@ -522,8 +574,24 @@ setRail(store.get('orrery.rail') === 'mini');
 document.addEventListener('change', (e) => {
   if (e.target.closest('#settings')) { clearTimeout(saveSettings.t); saveSettings.t = setTimeout(saveSettings, 250); }
   const r = e.target.closest('[data-role]');
-  if (r) call('/api/persona', { agent: r.dataset.role, role: r.value }).then(() => { toast('Role saved'); refresh(); }).catch((err) => toast('Error: ' + err.message));
+  if (r) saveRole(r, true);
 });
+// Roles save 2.5 s after you stop typing (or when you leave the box / press Enter), never mid-word.
+const ROLE_SAVE_MS = 2500;
+function saveRole(el, now) {
+  clearTimeout(el._t);
+  const go = () => {
+    if (el.dataset.saved === el.value) return;
+    const note = el.parentElement.querySelector('.role-note');
+    if (note) note.textContent = 'Saving…';
+    call('/api/persona', { agent: el.dataset.role, role: el.value }).then(() => {
+      el.dataset.saved = el.value; if (note) note.textContent = 'Saved'; setTimeout(() => { if (note && note.textContent === 'Saved') note.textContent = ''; }, 1800);
+      const a = state.agents.find((x) => x.name === el.dataset.role); if (a) a.role = el.value;
+    }).catch((err) => { if (note) note.textContent = ''; toast('Error: ' + err.message); });
+  };
+  if (now) go(); else { const note = el.parentElement.querySelector('.role-note'); if (note) note.textContent = 'Typing…'; el._t = setTimeout(go, ROLE_SAVE_MS); }
+}
+document.addEventListener('input', (e) => { const r = e.target.closest && e.target.closest('[data-role]'); if (r) saveRole(r, false); });
 document.addEventListener('click', async (e) => {
   const nav = e.target.closest('.nav[data-view]');
   if (nav) {
@@ -537,6 +605,11 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('#rp-close')) return closePanel();
   if (e.target.closest('#takeover') || e.target.closest('#takeover2')) return takeOver();
   if (e.target.closest('#save-settings')) return saveSettings();
+  if (e.target.closest('#ring-add')) { const f = orbitFromForm(); f.rings.push({ id: '', name: `Ring ${f.rings.length + 1}` }); return saveSettings(f); }
+  const rd = e.target.closest('[data-ringdel]');
+  if (rd) { const f = orbitFromForm(), k = +rd.dataset.ringdel, gone = f.rings[k]; if (!(await modal(`Remove the ${S.esc(gone.name)} ring?`, '<p>Agents on it go back to Auto. Nothing else changes.</p>', 'Remove'))) return; f.rings.splice(k, 1); delete f.orbit[gone.id]; return saveSettings(f); }
+  const rm = e.target.closest('[data-ringmove]');
+  if (rm) { const f = orbitFromForm(), [k, d] = rm.dataset.ringmove.split(':').map(Number), j = k + d; if (j < 0 || j >= f.rings.length) return; [f.rings[k], f.rings[j]] = [f.rings[j], f.rings[k]]; return saveSettings(f); }
   if (e.target.closest('#phone-share')) {
     state.sharing = true; state.shareMsg = ''; toast('Asking Tailscale…');
     try { const r = await call('/api/phone/share', {}); if (r.ok) { state.phone = r; toast('Shared with your phone'); } else { state.shareMsg = S.esc(r.error) + (r.enable_url ? ` <button class="b b2 sm" data-open="${S.esc(r.enable_url)}">Open Tailscale settings</button>` : ''); } } catch (err) { state.shareMsg = S.esc(err.message); }
@@ -634,10 +707,11 @@ addEventListener('keydown', (e) => {
 let palItems = [], palSel = 0;
 function palSource() {
   const go = (v) => () => document.querySelector(`.nav[data-view="${v}"]`).click();
-  const pages = [['system', 'System'], ['statuses', 'Statuses'], ['activity', 'Activity'], ['handoffs', 'Handoffs'], ['routines', 'Routines'], ['personas', 'Personas'], ['usage', 'Usage & plan limits'], ['logs', 'Logs'], ['health', 'Health'], ['phone', 'Phone (use Orrery on your phone)'], ['settings', 'Settings']]
+  const pages = [['system', 'System'], ['agents', 'Agents: set up or add an agent'], ['statuses', 'Statuses'], ['activity', 'Activity'], ['handoffs', 'Handoffs'], ['routines', 'Routines'], ['personas', 'Personas'], ['usage', 'Usage & plan limits'], ['logs', 'Logs'], ['health', 'Health'], ['phone', 'Phone (use Orrery on your phone)'], ['settings', 'Settings']]
     .map(([v, t]) => ({ k: 'Page', t, run: go(v) }));
   const agents = state.agents.map((a) => ({ k: 'Agent', t: `${a.title} — set status`, d: a.status.text, run: () => { document.querySelector('.nav[data-view="system"]').click(); select(a.name); setTimeout(() => $('rp-text').focus(), 350); } }));
   const acts = [
+    { k: 'Action', t: 'Add a new agent', run: () => { go('agents')(); setTimeout(() => window.OrrerySetup && window.OrrerySetup.open('new'), 300); } },
     { k: 'Action', t: 'Set one status for everyone', run: () => { go('statuses')(); setTimeout(() => $('bulk-text').focus(), 200); } },
     { k: 'Action', t: 'Clear every custom status', run: () => bulk(false) },
     { k: 'Action', t: 'Restart the Hermes gateway', run: () => { go('health')(); setTimeout(() => $('gw-restart').click(), 200); } },

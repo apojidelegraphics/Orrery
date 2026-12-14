@@ -45,11 +45,23 @@ class Agent:
         return data if isinstance(data, list) else []
 
 
+ALIASES = {"bluebubbles": "imessage", "whatsapp_cloud": "whatsapp"}
+
+
 def _platforms(env: dict) -> List[str]:
     out = []
     for plat, keys in PLATFORM_KEYS.items():
         if any(env.get(k) for k in keys):
             out.append(plat)
+    try:                                   # every other platform Hermes knows (IRC, Teams, LINE, ...)
+        from .platforms import catalog
+        for p in catalog():
+            key = ALIASES.get(p["key"], p["key"])
+            req = [f["name"] for f in p["fields"] if f["required"]]
+            if key not in out and req and all(env.get(n) for n in req):
+                out.append(key)
+    except Exception:
+        pass
     return out
 
 
@@ -60,7 +72,7 @@ def discover(home: Optional[Path] = None) -> List[Agent]:
     prof = root / "profiles"
     if prof.is_dir():
         for d in sorted(prof.iterdir()):
-            if d.is_dir() and not d.name.startswith(".") and ((d / ".env").exists() or (d / "config.yaml").exists()):
+            if d.is_dir() and not d.name.startswith(".") and any((d / f).exists() for f in (".env", "config.yaml", "SOUL.md")):
                 agents.append(Agent(d.name, d, _platforms(read_env(d / ".env"))))
     env = read_env(root / ".env")
     plats = _platforms(env)

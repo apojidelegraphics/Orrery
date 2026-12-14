@@ -13,14 +13,25 @@
     signal: ['Signal', 'no', 'no status'], matrix: ['Matrix', 'no', 'no status'], email: ['Email', 'no', 'no status'],
   };
   function colors(i) { return PALETTE[i % PALETTE.length]; }
-  function ringFor(i, n, cfg, name) {
-    cfg = cfg || {};
-    if ((cfg.inner || []).includes(name)) return 0;
-    if ((cfg.middle || []).includes(name)) return 1;
-    if ((cfg.outer || []).includes(name)) return 2;
-    if (n <= 3) return Math.min(i, 2);
-    return i < 2 ? 0 : i < 5 ? 1 : 2;
+  const DEFAULT_RINGS = [{ id: 'inner', name: 'Core' }, { id: 'middle', name: 'Specialists' }, { id: 'outer', name: 'Watch & guests' }];
+  // Which ring an agent is on. cfg = { ringId: [names in order] }; rings = [{id, name}] inner to outer.
+  function ringFor(i, n, cfg, name, rings) {
+    cfg = cfg || {}; rings = rings && rings.length ? rings : DEFAULT_RINGS;
+    for (let k = 0; k < rings.length; k++) if ((cfg[rings[k].id] || []).includes(name)) return k;
+    const R = rings.length;
+    if (R === 3) return n <= 3 ? Math.min(i, 2) : i < 2 ? 0 : i < 5 ? 1 : 2;
+    return Math.min(R - 1, Math.floor((i * R) / Math.max(1, n)));
   }
+  // Where an agent sits around its ring: placed agents in the order you set, then the rest.
+  function ringOrder(names, cfgList) {
+    const L = cfgList || [];
+    return names.slice().sort((a, b) => { const x = L.indexOf(a), y = L.indexOf(b); return (x < 0 ? 1e6 : x) - (y < 0 ? 1e6 : y); });
+  }
+  // Ring size (fraction of the orbit radius) and speed, for any number of rings.
+  function ringRadius(k, R) { return R <= 1 ? 0.66 : 0.36 + (0.97 - 0.36) * (k / (R - 1)); }
+  function ringSpeed(k, R) { const f = R <= 1 ? 0.5 : k / (R - 1); return 0.00016 * Math.pow(0.65 / 1.6, f); }
+  // Zoom easing for the planet you click.
+  function ease(t) { t = Math.max(0, Math.min(1, t)); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
   function leftLabel(untilIso, now) {
     if (!untilIso) return 'no end';
     const s = Math.round((new Date(untilIso).getTime() - (now || Date.now())) / 1000);
@@ -30,6 +41,13 @@
   }
   function kindLabel(k) { return { task: 'working', custom: 'custom', default: 'default', none: '—' }[k] || k; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-  const api = { PALETTE, SHORT, WHERE, colors, ringFor, leftLabel, kindLabel, esc };
+  // Branding: Orrery is an Apoji Instruments project, built by Apoji Delegraphics, part of Apoji Group.
+  const BRAND = { group: 'Apoji Group', branch: 'Apoji Instruments', maker: 'Apoji Delegraphics', year: 2026 };
+  const BRAND_LINE = 'An Apoji Instruments project · Made by Apoji Delegraphics · © 2026 Apoji Group';
+  const BRAND_HTML = '<div class="brand"><div class="b-mark"><span>APOJI</span> <b>INSTRUMENTS</b></div>'
+    + '<p>Orrery is an <b>Apoji Instruments</b> project: a tool that sits on top of something that already exists (Hermes) and makes it easier to see and steer.</p>'
+    + '<p>Designed and built by <b>Apoji Delegraphics</b>. Both are part of <b>Apoji Group</b>.</p>'
+    + '<p class="legal">© 2026 Apoji Group. Orrery is open source under the MIT License. Hermes Agent is made by Nous Research. Orrery isn\u2019t affiliated with Nous Research, Discord or the other platforms it connects to.</p></div>';
+  const api = { BRAND, BRAND_LINE, BRAND_HTML, PALETTE, SHORT, WHERE, DEFAULT_RINGS, colors, ringFor, ringOrder, ringRadius, ringSpeed, ease, leftLabel, kindLabel, esc };
   if (typeof module !== 'undefined') module.exports = api; else root.OrreryShared = api;
 })(this);

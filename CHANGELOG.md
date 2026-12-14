@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0 — 2026-12-13
+- **New Agents page.** *Found in Hermes* lists every agent with what's set up and what's missing: platform, role, persona, default statuses, orbit spot and the Orrery plugin. **New agent** walks you through five steps:
+  - Who it is: name, role, persona, and optionally copying the model from another agent.
+  - Where it talks: every chat platform your Hermes supports, each with its own steps.
+  - Default statuses.
+  - Orbit: which ring and where around it.
+  - Review: Orrery makes the Hermes profile and saves everything.
+- **Every Hermes platform.** The platform list is read from your installed Hermes (its platform plugins), so new platforms appear without an Orrery update. Discord and Telegram tokens are checked before saving, and Discord gives you an invite link with the right permissions. Allowed users and home channel can be copied from another agent. Tokens never are.
+- **Tokens stay safe.** They're written straight into the agent's own `.env` (readable only by you), never shown again, and never logged. The phone app can't add agents or save tokens.
+- **Your rings.** Settings → Orbit lets you rename rings, add up to six, reorder them, and choose each agent's ring and its place around it. This also works in the terminal app and with `orrery rings`.
+- **Zoom.** Click a planet and the orbit zooms in on it and follows it. Close the drawer or press Esc to zoom back out.
+- **Roles no longer save mid-word.** A role saves 2.5 seconds after you stop typing, or when you leave the box or press Enter. The Personas page doesn't refresh while you're typing in it.
+- **New commands:** `orrery new`, `orrery platforms`, `orrery connect`, `orrery rings`.
+- **Branding:** Orrery is an Apoji Instruments project, made by Apoji Delegraphics, © 2026 Apoji Group. This now shows in the app's About, the sidebar, Settings, the terminal, the website, the README and the LICENSE.
+
 ## 0.6.2 — 2026-12-13
 - **Connect your phone once.** The phone remembers its connection when you close it or switch apps (kept in three places on the phone, including the address used by Add to Home Screen). If your computer is briefly out of reach it shows "Reconnecting…" and keeps trying instead of asking you to connect again.
 - **The connect screen says exactly what to type:** the Address and Key from Orrery → Phone, or paste the whole phone link.

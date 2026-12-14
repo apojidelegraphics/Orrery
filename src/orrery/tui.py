@@ -33,7 +33,7 @@ def color_for(i: int) -> str:
 
 # ---------------------------------------------------------------- orbit
 class Orbit(Widget, can_focus=True):
-    """Agents as planets on three rings around you. ←→ picks a planet."""
+    """Agents as planets on your rings around you. ←→ picks a planet."""
     BINDINGS = [Binding("left", "app.pick(-1)", "Prev planet", show=False),
                 Binding("right", "app.pick(1)", "Next planet", show=False)]
     selected = reactive(0)
@@ -44,6 +44,7 @@ class Orbit(Widget, can_focus=True):
         self.agents: List[Agent] = []
         self.statuses = {}
         self._orbit_cfg = {}
+        self._rings = []
         self.t0 = time.time()
 
     def on_mount(self) -> None:
@@ -53,17 +54,14 @@ class Orbit(Widget, can_focus=True):
         self.tick = time.time() - self.t0
 
     def ring_of(self, name: str, i: int, n: int) -> int:
-        rings = self._orbit_cfg
-        for k, idx in (("inner", 0), ("middle", 1), ("outer", 2)):
-            if name in (rings.get(k) or []):
-                return idx
-        if n <= 3:
-            return min(i, 2)
-        return 0 if i < 2 else (1 if i < 5 else 2)
+        from .orbit import ring_index
+        return ring_index(name, i, n, self._rings or [{"id": "inner"}, {"id": "middle"}, {"id": "outer"}], self._orbit_cfg)
 
     def set_agents(self, agents, statuses) -> None:
         from .info import config
-        self._orbit_cfg = config().get("orbit") or {}
+        from .orbit import placement, rings
+        c = config()
+        self._orbit_cfg, self._rings = placement(c), rings(c)
         self.agents, self.statuses = agents, statuses
         self.refresh()
 
@@ -77,7 +75,9 @@ class Orbit(Widget, can_focus=True):
 
         cx, cy = W // 2, H // 2
         R = min((W - 4) / 2.3, (H - 2) * 1.05)          # characters are ~2x taller than wide
-        rings = [(0.36, "#3b4566"), (0.66, "#2e3753"), (0.98, "#283048")]
+        NR = max(1, len(self._rings) or 3)
+        cols = ("#3b4566", "#343e5c", "#2e3753", "#2b334d", "#283048", "#252c42")
+        rings = [((0.36 + 0.62 * k / (NR - 1)) if NR > 1 else 0.66, cols[k % len(cols)]) for k in range(NR)]
         for frac, col in rings:
             rx, ry = R * frac * 1.15, R * frac * 0.5
             steps = int(rx * 8) + 40
@@ -97,8 +97,10 @@ class Orbit(Widget, can_focus=True):
             ring = self.ring_of(a.name, i, n)
             frac = rings[ring][0]
             rx, ry = R * frac * 1.15, R * frac * 0.5
-            speed = (0.05, 0.03, 0.018)[ring] * (1.8 if st and st.kind == "task" else 1)
-            mates = [j for j, b in enumerate(self.agents) if self.ring_of(b.name, j, n) == ring]
+            speed = 0.05 * (0.36 ** (ring / max(1, NR - 1))) * (1.8 if st and st.kind == "task" else 1)
+            order = (self._orbit_cfg.get((self._rings[ring] if ring < len(self._rings) else {}).get("id", "")) or [])
+            mates = sorted([j for j, b in enumerate(self.agents) if self.ring_of(b.name, j, n) == ring],
+                           key=lambda j: order.index(self.agents[j].name) if self.agents[j].name in order else 1e6 + j)
             base = (mates.index(i) / len(mates)) * 2 * math.pi + ring * 1.1   # spread evenly around the ring
             ang = base + self.tick * speed
             x, y = round(cx + rx * math.cos(ang)), round(cy + ry * math.sin(ang))
@@ -266,12 +268,10 @@ class OrreryApp(App):
                     yield Input(id="s_idle_after")
                     yield Label("Default statuses rotate every (minutes)")
                     yield Input(id="s_rotate")
-                    yield Label("Core ring (comma-separated agents)")
-                    yield Input(id="s_inner")
-                    yield Label("Specialists ring")
-                    yield Input(id="s_middle")
-                    yield Label("Watch & guests ring")
-                    yield Input(id="s_outer")
+                    yield Label("Rings, inside out (comma-separated names, up to 6)")
+                    yield Input(id="s_rings")
+                    yield Label("Who sits where  (e.g.  Core: atlas, mira; Specialists: wren)")
+                    yield Input(id="s_orbit")
                     yield Label("Handoffs folder")
                     yield Input(id="s_handoffs")
                     yield Button("Save settings", id="savesettings")
@@ -366,7 +366,9 @@ class OrreryApp(App):
             elif st.next_default and st.next_default != st.text:
                 t.append(f"next: {st.next_default}\n", MUTE)
         t.append("\n── Rings ────────────────────────────\n", DIM)
-        t.append("core · specialists · watch — set them\nin the Settings tab (press ,)\n", MUTE)
+        from .orbit import rings as _rings
+        t.append(" · ".join(r["name"].lower() for r in _rings()) + "\n", MUTE)
+        t.append("inside out · rename or add rings in Settings (press ,)\n", DIM)
         t.append("\n←→ pick planet   s set status\n", MUTE)
         self.query_one("#legend", Static).update(t)
 
@@ -534,12 +536,15 @@ class OrreryApp(App):
         st = _settings()
         vals = {"s_working": st["presence"]["working"], "s_idle": st["presence"]["idle"],
                 "s_idle_after": str(st["presence"]["idle_after"]), "s_rotate": str(st["rotate_minutes"]),
-                "s_inner": ", ".join(st["orbit"].get("inner") or []), "s_middle": ", ".join(st["orbit"].get("middle") or []),
-                "s_outer": ", ".join(st["orbit"].get("outer") or []), "s_handoffs": st["handoffs_dir"]}
+                "s_rings": ", ".join(r["name"] for r in st["rings"]),
+                "s_orbit": "; ".join(f"{r['name']}: {', '.join(st['orbit'].get(r['id']) or [])}" for r in st["rings"] if st["orbit"].get(r["id"])),
+                "s_handoffs": st["handoffs_dir"]}
+        self._rings_loaded = st["rings"]
         for k, v in vals.items():
             self.query_one(f"#{k}", Input).value = v
+        from . import BRAND_LINE
         self.query_one("#setinfo", Static).update(Text(f"\nOrrery {st['version']} · phone API on 127.0.0.1:{st['api_port']} · "
-                                                       "phone setup: orrery phone --share", style=MUTE))
+                                                       f"phone setup: orrery phone --share\n{BRAND_LINE}", style=MUTE))
 
     @on(Button.Pressed, "#savesettings")
     def _save_settings(self) -> None:
@@ -549,11 +554,30 @@ class OrreryApp(App):
         try:
             _save_settings({"presence": {"working": g("s_working"), "idle": g("s_idle"), "idle_after": int(g("s_idle_after") or 25)},
                             "rotate_minutes": int(g("s_rotate") or 20), "handoffs_dir": g("s_handoffs"),
-                            "orbit": {"inner": split(g("s_inner")), "middle": split(g("s_middle")), "outer": split(g("s_outer"))}})
+                            **self._orbit_form(g("s_rings"), g("s_orbit"))})
             self.notify("Settings saved")
             self.reload()
         except (TypeError, ValueError) as e:
             self.notify(str(e), severity="error")
+
+    def _orbit_form(self, rings_txt: str, orbit_txt: str) -> dict:
+        """Ring names (kept in order; existing names keep their ids) and 'Ring: a, b; Ring2: c' placements."""
+        old = {r["name"].lower(): r["id"] for r in getattr(self, "_rings_loaded", [])}
+        names = [x.strip() for x in rings_txt.split(",") if x.strip()] or ["Core"]
+        rings = [{"id": old.get(nm.lower(), ""), "name": nm} for nm in names]
+        from .orbit import clean_rings
+        rings = clean_rings(rings)
+        by_name = {r["name"].lower(): r["id"] for r in rings}
+        orbit: dict = {}
+        for part in orbit_txt.split(";"):
+            if ":" not in part:
+                continue
+            rn, who = part.split(":", 1)
+            rid = by_name.get(rn.strip().lower())
+            if not rid:
+                raise ValueError(f"no ring called {rn.strip()}")
+            orbit[rid] = [w.strip().lower() for w in who.split(",") if w.strip()]
+        return {"rings": rings, "orbit": orbit}
 
     def _routine_action(self, action: str) -> None:
         from .agents import find

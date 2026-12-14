@@ -36,7 +36,7 @@ section{padding:80px 0 10px}h2{font:400 44px/1.08 'Instrument Serif',Georgia,ser
 table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;font-size:14px}th,td{padding:12px 16px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--mute);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.6px}tr:last-child td{border-bottom:0}
 .y{color:var(--mint)}.p{color:var(--amber)}.n{color:var(--dim)}
 .term{background:#0b0f18;border:1px solid var(--line);border-radius:14px;padding:18px 20px;font:13.5px/1.7 "JetBrains Mono",monospace;color:#cfd3df;overflow:auto;white-space:pre}.term .c{color:var(--dim)}.term .g{color:var(--gold)}
-footer{padding:70px 0 50px;color:var(--mute);font-size:13px;text-align:center}
+footer{padding:70px 0 50px;color:var(--mute);font-size:13px;text-align:center;line-height:1.7}footer .brandline{font:600 11px Inter,sans-serif;letter-spacing:3px;margin-bottom:8px}footer .brandline b{color:var(--gold,#f3d9a4)}
 @media(max-width:860px){.grid,.two,.phone-row{grid-template-columns:1fr}nav .links{display:none}.phone-row .phone-shot{max-width:330px;margin:0 auto}}
 </style></head><body>
 <div class="wrap">
@@ -44,7 +44,7 @@ footer{padding:70px 0 50px;color:var(--mute);font-size:13px;text-align:center}
 <div class="links"><a href="#features">Features</a><a href="#phone">Phone</a><a href="#terminal">Terminal</a><a href="#setup">Set up</a><a href="https://github.com/apojidelegraphics/Orrery">GitHub</a></div></nav>
 
 <div class="hero">
-  <a class="pill" id="ver" href="https://github.com/apojidelegraphics/Orrery/releases/latest"><span class="dot"></span><span id="vertext">v0.6.2 · by Apoji Delegraphics</span></a>
+  <a class="pill" id="ver" href="https://github.com/apojidelegraphics/Orrery/releases/latest"><span class="dot"></span><span id="vertext">v0.7.0 · an Apoji Instruments project</span></a>
   <h1>Every agent,<br>in <em>orbit</em>.</h1>
   <p class="lead">Orrery is the dashboard for your <a href="https://github.com/NousResearch/hermes-agent">Hermes</a> agents. See what each one is doing, set their statuses, run their routines, watch your plan limits and keep the whole team healthy, on your desktop, in your terminal and on your phone.</p>
   <div class="cta"><a class="btn b1" id="dl-main" href="https://github.com/apojidelegraphics/Orrery/releases/latest">Download for your computer</a><a class="btn b2" href="app/#demo">Try the live demo</a></div>
@@ -71,6 +71,17 @@ footer{padding:70px 0 50px;color:var(--mute);font-size:13px;text-align:center}
 </div>
 </section>
 
+<section id="agents"><h2>Add an agent in a <em>minute</em></h2><p class="sub">The new Agents page finishes setting up the agents Hermes already has, and adds new ones step by step: name and role, persona, the platform it talks on, default statuses and its spot in the orbit.</p>
+<div class="two" style="margin-top:0">
+  <div class="shot"><img src="assets/app-agents.png" alt="The Agents page: agents found in Hermes with what's set up, and a New agent button"></div>
+  <div class="shot"><img src="assets/app-setup.png" alt="The new agent setup, on the Where it talks step with the Discord guide"></div>
+</div>
+<div class="grid" style="margin-top:22px">
+<div class="card"><div class="ic">+</div><b>Every platform Hermes has</b><p>Discord, Telegram, Slack, WhatsApp, iMessage, Signal, Matrix, Email, Teams and the rest, each with its own steps. Discord and Telegram tokens are checked before they're saved, and Discord gives you the invite link.</p></div>
+<div class="card"><div class="ic">◎</div><b>Your rings, your names</b><p>Up to six rings, named whatever you like, and you choose where each agent sits around them. Click a planet and Orrery zooms in on it.</p></div>
+<div class="card"><div class="ic">🔒</div><b>Tokens stay put</b><p>Tokens go straight into the agent's own Hermes settings on your computer. They're never shown again, and the phone app can't add or change them.</p></div>
+</div></section>
+
 <section id="phone"><div class="phone-row">
   <div class="phone-shot"><img src="assets/phone.png" alt="Orrery on a phone"></div>
   <div><h2>In your <em>pocket</em></h2><p class="sub">The same app runs on your phone. It reaches your computer privately through Tailscale, so nothing is ever open to the internet.</p>
@@ -86,7 +97,7 @@ footer{padding:70px 0 50px;color:var(--mute);font-size:13px;text-align:center}
 <div class="grid">
 <div class="card"><div class="ic">1</div><b>Download and open</b><p>Get Orrery for macOS, Windows or Linux from the latest release. On a Mac the first time, if macOS says it can't check the app, open System Settings → Privacy &amp; Security and choose Open Anyway.</p></div>
 <div class="card"><div class="ic">2</div><b>Press “Hand control to Orrery”</b><p>Orrery finds your Hermes agents, adds its small plugin to each one, starts its background service and restarts your agents.</p></div>
-<div class="card"><div class="ic">3</div><b>That's it</b><p>Statuses go live on Discord and Telegram within a minute. Add your phone from the Phone page whenever you like.</p></div>
+<div class="card"><div class="ic">3</div><b>That's it</b><p>Statuses go live on Discord and Telegram within a minute. Open Agents to finish setting each one up or add a new one, and add your phone from the Phone page whenever you like.</p></div>
 </div></section>
 
 <section id="terminal"><h2>And in your <em>terminal</em></h2><p class="sub">The terminal app has every page the desktop app has, and it works over SSH.</p>
@@ -98,7 +109,10 @@ footer{padding:70px 0 50px;color:var(--mute);font-size:13px;text-align:center}
 <span class="g">orrery limits</span>                           <span class="c"># plan limits</span>
 <span class="g">orrery routines run</span> mira 1              <span class="c"># run a routine now</span>
 <span class="g">orrery logs -f</span>                          <span class="c"># follow the gateway log, secrets blanked</span>
-<span class="g">orrery phone --share</span>                    <span class="c"># share with your phone</span></div>
+<span class="g">orrery phone --share</span>                    <span class="c"># share with your phone</span>
+<span class="g">orrery new</span> juniper --role Researcher    <span class="c"># make a new agent</span>
+<span class="g">orrery connect</span> juniper discord          <span class="c"># connect it (tokens are typed hidden)</span>
+<span class="g">orrery rings set</span> "Core, Builders, Watch" <span class="c"># name your rings</span></div>
 </section>
 
 <section id="platforms"><h2>Works where your agents <em>live</em></h2><p class="sub">Anything Hermes connects to shows up automatically. Some platforms let a bot show more than others.</p>
@@ -108,7 +122,7 @@ footer{padding:70px 0 50px;color:var(--mute);font-size:13px;text-align:center}
 <tr><td><b>Slack</b></td><td class="y">✓</td><td class="p">planned</td><td class="p">planned</td></tr>
 <tr><td>iMessage · WhatsApp · Signal · Matrix · Email…</td><td class="y">✓</td><td class="n">— (no bot status there)</td><td class="n">—</td></tr></table></section>
 
-<footer>Orrery · an Apoji Delegraphics project · MIT · <a href="https://github.com/apojidelegraphics/Orrery">GitHub</a> · <a href="https://github.com/apojidelegraphics/Orrery/blob/main/CHANGELOG.md">What's new</a><br>Not affiliated with Nous Research.</footer>
+<footer><div class="brandline">APOJI <b>INSTRUMENTS</b></div>Orrery is an Apoji Instruments project, made by Apoji Delegraphics.<br>© 2026 Apoji Group · MIT · <a href="https://github.com/apojidelegraphics/Orrery">GitHub</a> · <a href="https://github.com/apojidelegraphics/Orrery/blob/main/CHANGELOG.md">What's new</a><br>Hermes Agent is made by Nous Research. Orrery isn't affiliated with Nous Research, Discord or the other platforms it connects to.</footer>
 </div>
 <script>
 // Show the latest release and point the download button at the right file for this computer.
@@ -117,7 +131,7 @@ footer{padding:70px 0 50px;color:var(--mute);font-size:13px;text-align:center}
     const r = await fetch('https://api.github.com/repos/apojidelegraphics/Orrery/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
     if (!r.ok) return;
     const rel = await r.json();
-    if (rel.tag_name) document.getElementById('vertext').textContent = `${rel.tag_name} is out · by Apoji Delegraphics`;
+    if (rel.tag_name) document.getElementById('vertext').textContent = `${rel.tag_name} is out · an Apoji Instruments project`;
     const assets = rel.assets || [], find = (rx) => assets.find((a) => rx.test(a.name));
     const ua = navigator.userAgent, plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
     const mac = /Mac/i.test(plat) || /Mac OS X/.test(ua), win = /Win/i.test(plat), linux = /Linux/i.test(plat) && !/Android/i.test(ua);

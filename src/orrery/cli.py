@@ -399,6 +399,98 @@ def cmd_setup(args):
         restart=args.restart, say=lambda m: con.print(f"[#d9b26f]◎[/] {m}"))
 
 
+def cmd_platforms(args):
+    from .platforms import catalog
+    t = Table(box=None, header_style="#8b92a8", pad_edge=False)
+    for c in ("KEY", "PLATFORM", "NEEDS", "STATUS ON IT"):
+        t.add_column(c)
+    for p in catalog():
+        t.add_row(p["key"], p["label"], ", ".join(f["name"] for f in p["fields"] if f["required"]), p["status"] or "[#505874]chat only[/]")
+    con.print(t)
+    con.print("[#6f7690]Connect one: orrery connect AGENT PLATFORM   (or use Agents in the desktop app)[/]")
+
+
+def cmd_connect(args):
+    """Ask for each setting (tokens are typed hidden) and save them in the agent's .env."""
+    import getpass
+    import re as _re
+    from .platforms import connect, get, verify
+    a = _need(args.agent)
+    p = get(args.platform)
+    if not p:
+        con.print(f"[red]Hermes doesn't know '{args.platform}'.[/] See: orrery platforms")
+        sys.exit(1)
+    con.print(f"[bold]{a.title}[/] → [bold]{p['label']}[/]")
+    for step in p["guide"]:
+        con.print("  [#8b92a8]•[/] " + _re.sub(r"<[^>]+>", "", step).replace("&amp;", "&"))
+    vals = {}
+    for f in p["fields"]:
+        label = f"{f['prompt']}{'' if f['required'] else ' (optional, Enter to skip)'}: "
+        v = getpass.getpass(label) if f["secret"] else input(label)
+        if v.strip():
+            vals[f["name"]] = v.strip()
+    if p["verify"]:
+        r = verify(p["key"], vals)
+        if r.get("ok"):
+            con.print(f"[#7fe0c2]✓ This token belongs to {r['name']}[/]" + (f"\n  Invite / open: {r['invite']}" if r.get("invite") else ""))
+        elif r.get("ok") is False:
+            con.print(f"[#ffbf69]{r['error']}[/]")
+            if input("Save it anyway? [y/N] ").strip().lower() != "y":
+                return
+    try:
+        keys = connect(a.home, p["key"], vals)
+    except ValueError as e:
+        con.print(f"[red]{e}[/]")
+        sys.exit(1)
+    con.print(f"[#d9b26f]◎[/] Saved {len(keys)} setting(s) in {a.name}'s .env. Restart your agents: orrery gateway restart")
+
+
+def cmd_new(args):
+    from .agent_setup import create
+    body = {"name": args.name, "role": args.role or "", "clone_from": args.clone_from or "", "description": args.description or ""}
+    if args.ring is not None:
+        body["ring"] = _ring_id(args.ring)
+    try:
+        name = create(body, lambda m: con.print(f"[#d9b26f]◎[/] {m}"))
+    except (ValueError, RuntimeError) as e:
+        con.print(f"[red]{e}[/]")
+        sys.exit(1)
+    con.print(f"[bold]{name}[/] is made. Next: orrery connect {name} discord   (orrery platforms lists them all)")
+
+
+def _ring_id(txt: str) -> str:
+    from .orbit import rings
+    if txt.lower() in ("", "auto"):
+        return ""
+    for r in rings():
+        if txt.lower() in (r["id"], r["name"].lower()):
+            return r["id"]
+    con.print(f"[red]No ring called '{txt}'.[/] Rings: " + ", ".join(r["name"] for r in rings()))
+    sys.exit(1)
+
+
+def cmd_rings(args):
+    from .orbit import clean_rings, place, placement, rings
+    if args.action == "set":
+        from .info import config, save_config
+        old = {r["name"].lower(): r["id"] for r in rings()}
+        names = [x.strip() for x in " ".join(args.rest).split(",") if x.strip()]
+        c = config()
+        c["rings"] = clean_rings([{"id": old.get(n.lower(), ""), "name": n} for n in names])
+        c["orbit"] = {k: v for k, v in placement(c).items()}
+        save_config(c)
+    elif args.action == "place":
+        if len(args.rest) < 2:
+            con.print("Usage: orrery rings place AGENT RING [POSITION]")
+            sys.exit(1)
+        a = _need(args.rest[0])
+        place(a.name, _ring_id(args.rest[1]) or None, int(args.rest[2]) - 1 if len(args.rest) > 2 else None)
+    o = placement()
+    for k, r in enumerate(rings()):
+        con.print(f"[#d9b26f]{k + 1}[/] [bold]{r['name']}[/]  [#8b92a8]{', '.join(o.get(r['id']) or []) or '—'}[/]")
+    con.print("[#6f7690]orrery rings set \"Core, Builders, Watch\" · orrery rings place AGENT RING [POSITION][/]")
+
+
 def cmd_tui(args, tab: str = "orbit"):
     from .tui import OrreryApp
     OrreryApp(start_tab=tab).run()
@@ -418,10 +510,21 @@ def main(argv=None):
     _utf8_console()
     from .util import use_bundled_certs
     use_bundled_certs()
-    p = argparse.ArgumentParser(prog="orrery", description="See and steer your Hermes agents.")
+    from . import BRAND_LINE
+    p = argparse.ArgumentParser(prog="orrery", description="See and steer your Hermes agents.", epilog=BRAND_LINE)
     p.add_argument("--version", action="version", version=f"orrery {__version__}")
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("agents", help="list agents and what they're showing").set_defaults(fn=cmd_agents)
+    sub.add_parser("platforms", help="every chat platform Hermes supports, and what each needs").set_defaults(fn=cmd_platforms)
+    s = sub.add_parser("connect", help="connect an agent to a platform (tokens are typed hidden)")
+    s.add_argument("agent"); s.add_argument("platform"); s.set_defaults(fn=cmd_connect)
+    s = sub.add_parser("new", help="make a new agent (a Hermes profile) and set it up")
+    s.add_argument("name"); s.add_argument("--role"); s.add_argument("--description"); s.add_argument("--ring")
+    s.add_argument("--clone-from", help="copy model and settings (never bot tokens) from this agent")
+    s.set_defaults(fn=cmd_new)
+    s = sub.add_parser("rings", help="your orbit rings: show, set \"A, B, C\", or place AGENT RING [POS]")
+    s.add_argument("action", nargs="?", choices=["show", "set", "place"], default="show"); s.add_argument("rest", nargs="*")
+    s.set_defaults(fn=cmd_rings)
     s = sub.add_parser("status", help="show or set a custom status")
     s.add_argument("agent", nargs="?")
     s.add_argument("text", nargs="?")

@@ -33,7 +33,8 @@ Orrery puts all of that in one place and lets you change it.
 <p align="center"><img src="docs/assets/tui-orbit.png" alt="Orrery terminal app, orbit view" width="860"></p>
 
 ## Features
-- 🪐 **Orbit view:** your agents as planets around you, on three rings (core, specialists, watchers). Working agents move faster and leave a trail.
+- 🪐 **Orbit view:** your agents as planets around you. Name your rings and have up to six; choose which ring each agent is on and where it sits around it. Click a planet and Orrery zooms in on it. Working agents move faster and leave a trail.
+- ➕ **Agents page:** finish setting up the agents Hermes already has (platform, role, persona, statuses, orbit spot, plugin), or add a new agent step by step. It works with every chat platform Hermes supports, with steps for each. Discord and Telegram tokens are checked before they're saved, and Discord gives you the invite link.
 - ◐ **Statuses that make sense**
   - Each agent has a rotating list of **default statuses** you can edit.
   - You can set a **custom status for a set time** (30m, 2h, until tonight, 18:30). When it runs out, the agent goes back to its defaults.
@@ -114,6 +115,9 @@ Your key stays on your phone and only goes to your own computer. Nothing is expo
 |---|---|
 | `orrery` | Terminal app: `0` Orbit · `1` Agents · `2` Statuses · `3` Routines · `4` Handoffs · `5` Activity · `6` Usage · `7` Personas · `8` Logs · `9` Health · `,` Settings |
 | `orrery agents` | What every agent is showing right now |
+| `orrery new NAME --role "Researcher"` | Make a new agent (a Hermes profile); `--clone-from AGENT` copies model and settings, never bot tokens |
+| `orrery platforms` · `orrery connect NAME discord` | Every platform Hermes supports · connect an agent to one (tokens are typed hidden) |
+| `orrery rings` | Your rings (`rings set "Core, Builders, Watch"`, `rings place NAME RING [POSITION]`) |
 | `orrery status NAME "Deep work" --for 2h` | Custom status for 2 hours, then back to defaults |
 | `orrery clear NAME` | Drop the custom status now |
 | `orrery defaults NAME add "Reading the code"` | Edit the default rotation (`list` · `add` · `rm N` · `edit N "…"` · `move N M`) |
@@ -150,7 +154,8 @@ live task  ──▶  custom status (until it expires)  ──▶  default rotat
 `~/.hermes/orrery/config.json`
 ```json
 {
-  "orbit": { "inner": ["atlas", "mira"], "middle": ["juniper", "archive", "wren"], "outer": ["sentinel", "guest"] },
+  "rings": [{ "id": "inner", "name": "Core" }, { "id": "builders", "name": "Builders" }, { "id": "outer", "name": "Watch & guests" }],
+  "orbit": { "inner": ["atlas", "mira"], "builders": ["juniper", "archive", "wren"], "outer": ["sentinel", "guest"] },
   "handoffs_dir": "~/notes/_System/Handoffs",
   "allowed_origins": ["https://YOUR-NAME.github.io"]
 }
@@ -166,7 +171,8 @@ Orrery keeps its data next to Hermes:
 - [ ] The same pages as a tab in `hermes dashboard`
 - [ ] Handoff board, persona (SOUL) editor with backups, token cost per routine
 - [ ] Phone check-ins through the website + Tailscale
-- [ ] Setup wizard and more add-ons: routine gate, guest guard, greeter, vault sync
+- [x] Agent setup: found agents and new agents, on every Hermes platform
+- [ ] More add-ons: routine gate, guest guard, greeter, vault sync
 - [ ] Slack presence
 
 ## Contributing
@@ -176,4 +182,4 @@ Issues and PRs welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Security reports
 `orrery setup --remove`, then `bash scripts/uninstall.sh` (or `scripts\uninstall.ps1` on Windows). Your statuses stay in `~/.hermes/orrery`.
 
 ---
-<p align="center"><sub>An <b>Apoji Delegraphics</b> project · MIT · Not affiliated with Nous Research.</sub></p>
+<p align="center"><sub>An <b>Apoji Instruments</b> project · Made by <b>Apoji Delegraphics</b> · © 2026 Apoji Group · MIT<br>Hermes Agent is made by Nous Research. Orrery isn't affiliated with Nous Research, Discord or the other platforms it connects to.</sub></p>
