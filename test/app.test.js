@@ -14,7 +14,7 @@ t('package.json builds for mac, windows and linux', () => {
   assert.ok(pkg.build.extraResources.some((r) => r.from === 'bin/'), 'core binary is bundled');
 });
 t('app files exist and have no inline scripts', () => {
-  for (const f of ['main.js', 'preload.js', 'renderer/index.html', 'renderer/app.js', 'renderer/setup.js', 'renderer/app.css', 'renderer/shared.js', 'renderer/planets.js', 'renderer/web-bridge.js', 'renderer/fonts.css', 'renderer/fonts/inter-latin-400-normal.woff2', 'assets/icon.png']) {
+  for (const f of ['main.js', 'preload.js', 'renderer/index.html', 'renderer/app.js', 'renderer/setup.js', 'renderer/more.js', 'renderer/app.css', 'assets/trayTemplate.png', 'assets/trayTemplate@2x.png', 'assets/tray-color.png', 'renderer/shared.js', 'renderer/planets.js', 'renderer/web-bridge.js', 'renderer/fonts.css', 'renderer/fonts/inter-latin-400-normal.woff2', 'assets/icon.png']) {
     assert.ok(fs.existsSync(path.join(root, f)), `${f} missing`);
   }
   const html = fs.readFileSync(path.join(root, 'renderer/index.html'), 'utf8');
@@ -28,17 +28,17 @@ t('planets: every agent gets a stable look', () => {
   if (P.TYPES.length < 4) throw new Error('types');
 });
 t('phone/web app is built from the same screens', () => {
-  for (const f of ['index.html', 'app.js', 'setup.js', 'app.css', 'planets.js', 'shared.js', 'web-bridge.js', 'manifest.webmanifest']) {
+  for (const f of ['index.html', 'app.js', 'setup.js', 'more.js', 'app.css', 'planets.js', 'shared.js', 'web-bridge.js', 'manifest.webmanifest']) {
     if (!fs.existsSync(path.join(root, 'docs/app', f))) throw new Error('docs/app/' + f + ' missing (run npm run web)');
   }
-  for (const f of ['app.js', 'setup.js', 'app.css', 'planets.js', 'shared.js', 'web-bridge.js']) {
+  for (const f of ['app.js', 'setup.js', 'more.js', 'app.css', 'planets.js', 'shared.js', 'web-bridge.js']) {
     if (fs.readFileSync(path.join(root, 'docs/app', f), 'utf8') !== fs.readFileSync(path.join(root, 'renderer', f), 'utf8')) throw new Error('docs/app/' + f + ' is out of date (run npm run web)');
   }
   const html = fs.readFileSync(path.join(root, 'docs/app/index.html'), 'utf8');
   if (!html.includes('web-bridge.js') || /<script>(?!<)/.test(html)) throw new Error('web index');
 });
 t('renderer scripts parse', () => {
-  for (const f of ['renderer/app.js', 'renderer/setup.js', 'renderer/shared.js', 'renderer/planets.js', 'renderer/web-bridge.js', 'main.js', 'preload.js', 'scripts/build-web.js']) new Function(fs.readFileSync(path.join(root, f), 'utf8').replace(/^#!.*\n/, ''));
+  for (const f of ['renderer/app.js', 'renderer/setup.js', 'renderer/more.js', 'renderer/shared.js', 'renderer/planets.js', 'renderer/web-bridge.js', 'main.js', 'preload.js', 'scripts/build-web.js']) new Function(fs.readFileSync(path.join(root, f), 'utf8').replace(/^#!.*\n/, ''));
 });
 t('time left labels', () => {
   const now = Date.parse('2026-12-11T16:00:00');
@@ -82,6 +82,14 @@ t('0.7.1: Agents and Personas are one page, Apoji Studios credited, small window
   assert.ok(/Designed by Apoji Studios/.test(S.BRAND_LINE));
   const js = fs.readFileSync(path.join(root, 'renderer/app.js'), 'utf8');
   assert.ok(/function isSmall\(\)/.test(js) && /#side-foot/.test(js));
+});
+t('0.8: menu bar, notifications and chat are wired up', () => {
+  const main = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+  assert.ok(/new Tray\(/.test(main) && /setTemplateImage\(true\)/.test(main) && /\/api\/events/.test(main));
+  const pkg = require(path.join(root, 'package.json'));
+  assert.ok(pkg.build.files.includes('assets/trayTemplate.png') && pkg.build.files.includes('assets/tray-color.png'));
+  const html = fs.readFileSync(path.join(root, 'renderer/index.html'), 'utf8');
+  assert.ok(/data-view="chat"/.test(html) && /id="checkups"/.test(html) && /id="rt-new"/.test(html) && /more\.js/.test(html));
 });
 t('escaping', () => assert.equal(S.esc('<b>"x"</b>'), '&lt;b&gt;&quot;x&quot;&lt;/b&gt;'));
 console.log(`\n${n} app checks passed`);

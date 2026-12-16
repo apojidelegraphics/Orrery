@@ -491,6 +491,40 @@ def cmd_rings(args):
     con.print("[#6f7690]orrery rings set \"Core, Builders, Watch\" · orrery rings place AGENT RING [POSITION][/]")
 
 
+def cmd_chat(args):
+    from .chat import send
+    a = _need(args.agent)
+    r = send(a.name, " ".join(args.message))
+    m = r["messages"][-1]
+    con.print(f"[bold]{a.title}[/]  " + m["text"])
+    if m.get("tokens"):
+        con.print(f"[#6f7690]{m['tokens']:,} tokens · {m.get('seconds', 0)}s[/]")
+
+
+def cmd_costs(args):
+    from .usage import costs
+    c = costs(args.days)
+    t = c["total"]
+    con.print(f"[bold]Last {c['days']} days[/]  ${t['cost']:.2f} · {t['tokens']:,} tokens")
+    tb = Table(box=None, header_style="#8b92a8", pad_edge=False)
+    for col in ("ROUTINE", "AGENT", "RUNS", "PER RUN", "TOTAL"):
+        tb.add_column(col)
+    for j in c["routines"][:20]:
+        tb.add_row(j["name"], j["agent"], str(j["runs"]), f"{j['avg_tokens']:,}", f"${j['cost']:.2f}")
+    con.print(tb)
+
+
+def cmd_checkup(args):
+    from .checkups import run
+    probs = run(force=True)
+    if not probs:
+        con.print("[#7fe0c2]✓ All clear[/]")
+    for p in probs:
+        con.print(f"[{'#e2715f' if p['level'] == 'error' else '#ffbf69'}]{'✗' if p['level'] == 'error' else '!'}[/] [bold]{p['title']}[/]\n  [#8b92a8]{p['detail']}[/]")
+    if any(p.get("fix") for p in probs):
+        con.print("[#6f7690]Fix these with one click on Orrery's Health page.[/]")
+
+
 def cmd_tui(args, tab: str = "orbit"):
     from .tui import OrreryApp
     OrreryApp(start_tab=tab).run()
@@ -516,6 +550,11 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("agents", help="list agents and what they're showing").set_defaults(fn=cmd_agents)
     sub.add_parser("platforms", help="every chat platform Hermes supports, and what each needs").set_defaults(fn=cmd_platforms)
+    s = sub.add_parser("chat", help='message an agent: orrery chat NAME "hello"')
+    s.add_argument("agent"); s.add_argument("message", nargs="+"); s.set_defaults(fn=cmd_chat)
+    s = sub.add_parser("costs", help="tokens and cost by routine (and agent)")
+    s.add_argument("--days", type=int, default=7); s.set_defaults(fn=cmd_costs)
+    sub.add_parser("checkup", help="look for problems (stale folders, blocked jobs, shared bot tokens, ...)").set_defaults(fn=cmd_checkup)
     s = sub.add_parser("connect", help="connect an agent to a platform (tokens are typed hidden)")
     s.add_argument("agent"); s.add_argument("platform"); s.set_defaults(fn=cmd_connect)
     s = sub.add_parser("new", help="make a new agent (a Hermes profile) and set it up")

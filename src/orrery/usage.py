@@ -1,6 +1,7 @@
 """Token use per agent, read straight from each Hermes profile's state.db (read-only)."""
 from __future__ import annotations
 
+import re
 import sqlite3
 import time
 from datetime import datetime, timedelta
@@ -32,7 +33,7 @@ def _rows(agent: Agent, since: float) -> List[dict]:
         return []
     try:
         cols = {r[1] for r in con.execute("PRAGMA table_info(sessions)")}
-        want = [c for c in ("started_at", "last_activity_at", "ended_at", "input_tokens", "output_tokens",
+        want = [c for c in ("id", "started_at", "last_activity_at", "ended_at", "input_tokens", "output_tokens",
                             "estimated_cost_usd", "actual_cost_usd", "model", "source") if c in cols]
         when = "COALESCE(" + ", ".join(c for c in ("last_activity_at", "ended_at", "started_at") if c in cols) + ")"
         cur = con.execute(f"SELECT {', '.join(want)}, {when} AS t FROM sessions WHERE {when} >= ? ORDER BY t", (since,))
@@ -95,3 +96,59 @@ def summary(agents: Optional[List[Agent]] = None) -> dict:
     if agents is None:
         _CACHE[key] = (time.time(), out)
     return out
+
+
+_JOB = re.compile(r"^cron_(.+)_\d{8}_\d{6}$")
+
+
+def job_of(session_id) -> Optional[str]:
+    """Hermes names routine sessions cron_<job id>_<YYYYmmdd_HHMMSS>."""
+    m = _JOB.match(str(session_id or ""))
+    return m.group(1) if m else None
+
+
+def costs(days: int = 7) -> dict:
+    """Tokens and cost by agent and by routine over the last `days` days, plus this week vs. the week before."""
+    from .info import routines
+    days = max(1, min(int(days or 7), 60))
+    now = datetime.now()
+    since = (now - timedelta(days=days)).timestamp()
+    prev = (now - timedelta(days=days * 2)).timestamp()
+    names = {(r.agent, r.id): r.name for r in routines()}
+    by_agent: Dict[str, dict] = {}
+    by_job: Dict[tuple, dict] = {}
+    total = {"tokens": 0, "cost": 0.0, "prev_tokens": 0, "prev_cost": 0.0}
+    for a in discover():
+        ag = by_agent.setdefault(a.name, {"agent": a.name, "tokens": 0, "cost": 0.0, "sessions": 0, "routine_tokens": 0, "routine_cost": 0.0})
+        for r in _rows(a, prev):
+            t, n, c = float(r.get("t") or 0), _tok(r), _cost(r)
+            if t < since:
+                total["prev_tokens"] += n
+                total["prev_cost"] += c
+                continue
+            total["tokens"] += n
+            total["cost"] += c
+            ag["tokens"] += n
+            ag["cost"] += c
+            ag["sessions"] += 1
+            jid = job_of(r.get("id"))
+            if jid:
+                ag["routine_tokens"] += n
+                ag["routine_cost"] += c
+                j = by_job.setdefault((a.name, jid), {"agent": a.name, "id": jid, "name": names.get((a.name, jid), jid),
+                                                      "runs": 0, "tokens": 0, "cost": 0.0, "last": 0})
+                j["runs"] += 1
+                j["tokens"] += n
+                j["cost"] += c
+                j["last"] = max(j["last"], t)
+    for d in list(by_agent.values()) + list(by_job.values()):
+        for k in ("cost", "routine_cost"):
+            if k in d:
+                d[k] = round(d[k], 4)
+    jobs = sorted(by_job.values(), key=lambda j: (-j["cost"], -j["tokens"]))
+    for j in jobs:
+        j["avg_tokens"] = j["tokens"] // max(1, j["runs"])
+        j["avg_cost"] = round(j["cost"] / max(1, j["runs"]), 4)
+    total["cost"], total["prev_cost"] = round(total["cost"], 4), round(total["prev_cost"], 4)
+    return {"days": days, "total": total, "agents": sorted(by_agent.values(), key=lambda x: (-x["cost"], -x["tokens"])),
+            "routines": jobs}

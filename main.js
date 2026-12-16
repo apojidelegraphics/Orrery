@@ -1,6 +1,6 @@
 // Orrery desktop app. Starts the Orrery core (a small local API) and shows your agents.
 // The core is the same one behind the `orrery` terminal app, so both always agree.
-const { app, BrowserWindow, ipcMain, shell, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, nativeTheme, Tray, Menu, Notification, nativeImage } = require('electron');
 const { spawn, spawnSync } = require('child_process');
 const fs = require('fs');
 const net = require('net');
@@ -116,7 +116,67 @@ ipcMain.handle('orrery:api', (_e, p, body) => api(p, body));
 ipcMain.handle('orrery:info', () => ({ core: core ? core.how : null, error: coreError, version: app.getVersion(),
   platform: process.platform, hermes: hermesRoot(), log: logFile }));
 ipcMain.handle('orrery:retry', async () => { if (!core) await startCore(); return { core: core ? core.how : null, error: coreError }; });
-ipcMain.handle('orrery:open', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
+const FDA = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
+ipcMain.handle('orrery:open', (_e, url) => { if (/^https:\/\//.test(url) || url === FDA) shell.openExternal(url); });
+ipcMain.handle('orrery:notify', (_e, title, body) => { notify({ title: String(title || 'Orrery'), body: String(body || ''), view: 'settings' }); return true; });
+
+// ---------------------------------------------------------------- notifications
+// The core works out what's new (routine finished or failed, gateway down/up, a handoff for you, a new
+// check-up problem); the app just shows it. Asked every 30 s while Orrery runs, window open or not.
+function notify(ev) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title: ev.title, body: ev.body || '', silent: false });
+  n.on('click', () => { showWindow(); if (win && ev.view) win.webContents.send('orrery:goto', ev.view); });
+  n.show();
+}
+async function pollEvents() {
+  const r = await api('/api/events');
+  if (r.data) for (const ev of r.data.slice(0, 5)) notify(ev);
+}
+
+// ---------------------------------------------------------------- menu bar
+let tray = null, keepInMenuBar = true, quitting = false;
+const PRESETS = [['🎧 Focus mode', '1h'], ['🛠 Building', '2h'], ['🌙 Away for now', 'tonight']];
+function showWindow() { if (!win || win.isDestroyed()) createWindow(); else { win.show(); win.focus(); } if (app.dock) app.dock.show(); }
+function trayIcon() {
+  if (process.platform === 'darwin') { const i = nativeImage.createFromPath(path.join(__dirname, 'assets', 'trayTemplate.png')); i.setTemplateImage(true); return i; }
+  return nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray-color.png')).resize({ width: 18, height: 18 });
+}
+async function refreshTray() {
+  const prefs = await api('/api/notifications');
+  keepInMenuBar = !(prefs.data && prefs.data.menubar === false);
+  if (!keepInMenuBar) { if (tray) { tray.destroy(); tray = null; } return; }
+  if (!tray) { tray = new Tray(trayIcon()); tray.setToolTip('Orrery'); tray.on('click', () => { if (process.platform !== 'darwin') showWindow(); }); }
+  const r = await api('/api/agents'), A = r.data || [];
+  const working = A.filter((a) => a.status && a.status.kind === 'task');
+  if (process.platform === 'darwin') tray.setTitle(working.length ? ` ${working.length}` : '');
+  const set = async (a, text, dur) => { await api('/api/status', { agent: a.name, text, for: dur }); refreshTray(); if (win) win.webContents.send('orrery:refresh'); };
+  const clear = async (a) => { await api('/api/clear', { agent: a.name }); refreshTray(); if (win) win.webContents.send('orrery:refresh'); };
+  const dot = (a) => (a.status.kind === 'task' ? '● ' : a.status.kind === 'custom' ? '◐ ' : '○ ');
+  const items = [
+    { label: r.error ? 'Orrery core isn’t running' : working.length ? `${working.length} working · ${A.length} agents` : `${A.length} agents · all quiet`, enabled: false },
+    { type: 'separator' },
+    ...A.map((a) => ({ label: `${dot(a)}${a.title}  —  ${(a.status.text || 'nothing set').slice(0, 42)}`, submenu: [
+      { label: a.status.kind === 'task' ? `Working: ${a.status.text}` : a.status.kind === 'custom' ? `Custom${a.status.left ? ' · ' + a.status.left + ' left' : ''}` : 'Default status', enabled: false },
+      { type: 'separator' },
+      ...PRESETS.map(([t, d]) => ({ label: `${t} (${d === 'tonight' ? 'until tonight' : d})`, click: () => set(a, t, d) })),
+      { label: 'Clear custom status', enabled: a.status.kind === 'custom', click: () => clear(a) },
+      { type: 'separator' },
+      { label: 'Chat…', click: () => { showWindow(); win.webContents.send('orrery:goto', 'chat:' + a.name); } },
+      { label: 'Open in Orrery', click: () => { showWindow(); win.webContents.send('orrery:goto', 'agent:' + a.name); } },
+    ] })),
+    { type: 'separator' },
+    { label: 'Everyone', submenu: [
+      ...PRESETS.map(([t, d]) => ({ label: `${t} (${d === 'tonight' ? 'until tonight' : d})`, click: async () => { for (const a of A) await api('/api/status', { agent: a.name, text: t, for: d }); refreshTray(); } })),
+      { label: 'Clear every custom status', click: async () => { for (const a of A) await api('/api/clear', { agent: a.name }); refreshTray(); } },
+    ] },
+    { label: 'Restart the Hermes gateway', click: async () => { const g = await api('/api/gateway/restart', {}); notify({ title: 'Hermes gateway', body: g.data ? (g.data.message || 'Restarted') : (g.error || 'Didn’t restart'), view: 'health' }); } },
+    { type: 'separator' },
+    { label: 'Open Orrery', accelerator: 'CommandOrControl+O', click: showWindow },
+    { label: 'Quit Orrery', accelerator: 'CommandOrControl+Q', click: () => { quitting = true; app.quit(); } },
+  ];
+  tray.setContextMenu(Menu.buildFromTemplate(items));
+}
 
 function createWindow() {
   nativeTheme.themeSource = 'dark';
@@ -131,15 +191,22 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  // With the menu bar on, closing the window keeps Orrery running there (statuses, notifications).
+  win.on('close', (e) => { if (keepInMenuBar && tray && !quitting) { e.preventDefault(); win.hide(); if (app.dock) app.dock.hide(); } });
 }
 
 app.whenReady().then(async () => {
   app.setAboutPanelOptions({ applicationName: 'Orrery', applicationVersion: app.getVersion(), version: '',
     copyright: '© 2026 Apoji Group', credits: 'An Apoji Instruments project. Made by Apoji Delegraphics. Designed by Apoji Studios.' });
+  if (process.platform === 'win32') app.setAppUserModelId('com.apoji.orrery');
   createWindow();
   await startCore();
   if (win) win.webContents.send('orrery:ready');
+  await api('/api/events');                       // first call only remembers what's there
+  refreshTray(); setInterval(refreshTray, 20e3);
+  setInterval(pollEvents, 30e3);
 });
-app.on('window-all-closed', () => app.quit());
+app.on('before-quit', () => { quitting = true; });
+app.on('window-all-closed', () => { if (!(keepInMenuBar && tray)) app.quit(); });
 app.on('before-quit', () => { if (core && core.proc) core.proc.kill(); });
-app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+app.on('activate', () => showWindow());

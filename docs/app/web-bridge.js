@@ -58,7 +58,10 @@
     if (!el) {
       el = document.createElement('div'); el.id = 'connect'; el.className = 'overlay';
       el.innerHTML = `<div class="card glass"><h2>Connect to your Orrery</h2>
-        <p><b>Easiest:</b> on your computer, open <b>Orrery → Phone</b> and scan the QR code with your phone's camera. You only do this once.</p>
+        <div class="nexus-in"><b>Sign in with your Nexus account</b><p style="margin:4px 0 8px">Works once your computer has <b>Settings → Nexus account → Let my phone connect by signing in</b> turned on.</p>
+        <input class="input" id="cx-email" type="email" placeholder="Email" autocomplete="username" autocapitalize="off"><input class="input" id="cx-pass" type="password" placeholder="Password" autocomplete="current-password" style="margin-top:6px">
+        <div class="btns" style="margin-top:8px"><button class="b b1" id="cx-nexus">Sign in and connect</button></div></div>
+        <p style="margin-top:16px"><b>Or scan:</b> on your computer, open <b>Orrery → Phone</b> and scan the QR code with your phone's camera. You only do this once.</p>
         <p style="margin-bottom:6px"><b>Or type what Orrery → Phone shows you</b> under “Or type these on your phone”:</p>
         <label class="cx-l">Address</label>
         <input class="input" id="cx-server" placeholder="something.ts.net" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url">
@@ -83,10 +86,35 @@
         save({ server, token }); demo = null; el.hidden = true; ready && ready();
       };
       el.querySelector('#cx-demo').onclick = () => { demo = makeDemo(); el.hidden = true; ready && ready(); };
+      el.querySelector('#cx-nexus').onclick = async () => {
+        const msg = el.querySelector('#cx-msg'), email = el.querySelector('#cx-email').value.trim(), pass = el.querySelector('#cx-pass').value;
+        if (!email || !pass) { msg.textContent = 'Enter your Nexus email and password.'; return; }
+        msg.textContent = 'Signing in…';
+        try {
+          const c = await nexusConnect(email, pass);
+          el.querySelector('#cx-pass').value = '';
+          save(c); demo = null; el.hidden = true; ready && ready();
+        } catch (e) { msg.textContent = e.message; }
+      };
     }
     if (conn) el.querySelector('#cx-server').value = conn.server.replace(/^https:\/\//, '');
     el.querySelector('#cx-msg').textContent = msg || '';
     el.hidden = false;
+  }
+
+  // Sign in with a Nexus account (Apoji Group): read this account's own Orrery phone connection.
+  // The publishable key is public by design; row level security means you only ever see your own row.
+  const NEXUS = { url: 'https://yzbnxpkuhlxsuwzbjifx.supabase.co', key: 'sb_publishable_LY-EZORCvEQqW6AeQC5a8w_Z7wmeyjn' };
+  async function nexusConnect(email, password) {
+    const r = await fetch(NEXUS.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: NEXUS.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+    const s = await r.json().catch(() => ({}));
+    if (!r.ok || !s.access_token) throw new Error("That email and password didn't match a Nexus account.");
+    const q = await fetch(NEXUS.url + '/rest/v1/orrery_sync?select=phone&user_id=eq.' + encodeURIComponent(s.user.id), { headers: { apikey: NEXUS.key, Authorization: 'Bearer ' + s.access_token } });
+    const rows = q.ok ? await q.json() : [];
+    fetch(NEXUS.url + '/auth/v1/logout', { method: 'POST', headers: { apikey: NEXUS.key, Authorization: 'Bearer ' + s.access_token } }).catch(() => {});
+    const ph = rows[0] && rows[0].phone;
+    if (!ph || !ph.url || !ph.key) throw new Error('Signed in, but your computer hasn’t shared its connection yet. On your computer: Settings → Nexus account → Let my phone connect by signing in.');
+    return { server: clean(ph.url), token: ph.key };
   }
 
   const MSG = { 'bad-key': 'Your computer answered, but refused this key. Scan the QR code in Orrery → Phone again.',
@@ -170,6 +198,10 @@
       return { name: a.name, title: a.title, role: a.role, platforms: a.platforms.map((p) => ({ key: p, label: p[0].toUpperCase() + p.slice(1), configured: true, missing: [], filled: [] })), ring: rid ? rid.id : null, position: rid ? ORBIT[rid.id].indexOf(a.name) : null, defaults: a.defaults, rotate_minutes: a.rotate_minutes, checks, done: Object.values(checks).filter(Boolean).length, total: 6 }; });
     return async (path, body) => {
       if (path === '/api/platforms') return { data: PLATS };
+      if (path.startsWith('/api/chat?')) return { data: { agent: 'atlas', messages: [{ role: 'you', text: 'What did the team get done today?', at: now / 1000 - 600 }, { role: 'agent', text: 'Three things: **Juniper** fixed the flaky CI test, **Wren** filed 14 feeds into the vault, and **Mira** drafted tomorrow\u2019s brief. Nothing is waiting on you.', at: now / 1000 - 560, ok: true, seconds: 38, tokens: 5200, cost: 0.012 }] } };
+      if (path.startsWith('/api/costs')) return { data: { days: 7, total: { tokens: 2140000, cost: 6.42, prev_tokens: 1900000, prev_cost: 5.1 }, agents: A.map((a, i) => ({ agent: a.name, tokens: a.tokens_today * 6, cost: +(a.tokens_today * 6 * 0.0000031).toFixed(2), sessions: 20 - i, routine_tokens: a.tokens_today * 2 })).sort((x, y) => y.cost - x.cost), routines: [{ agent: 'mira', id: '1', name: 'Morning brief', runs: 7, tokens: 61000, cost: 0.42, avg_tokens: 8700, avg_cost: 0.06 }, { agent: 'archive', id: '2', name: 'Vault sync', runs: 168, tokens: 240000, cost: 0.71, avg_tokens: 1400, avg_cost: 0.004 }] } };
+      if (path.startsWith('/api/checkups')) return { data: [{ id: 'plugin-missing', level: 'warn', title: 'The Orrery plugin is missing from wren', detail: 'Without it, live tasks and plan limits don\u2019t show for those agents.', fix: { action: 'install_plugin', label: 'Install it' } }] };
+      if (path === '/api/templates') return { data: [{ id: 'researcher', name: 'Researcher', role: 'Researcher', builtin: true, ring: 'middle', defaults: ['📚 Reading up'], soul: '# {title}\n\nYou are {title}, the team\u2019s researcher.' }, { id: 'coder', name: 'Coder', role: 'Coder', builtin: true, ring: 'middle', defaults: ['🛠 Building something'], soul: '# {title}\n\nYou are {title}, the team\u2019s coder.' }] };
       if (path === '/api/setup/agents') return { data: { agents: found(), rings: RINGS, local: true } };
       if (path === '/api/setup/check-name') return find(String(body.name)) ? { error: `There's already an agent called ${body.name}` } : /^[a-z][a-z0-9_-]{0,31}$/.test(String(body.name)) ? { data: { ok: true } } : { error: 'Use a short lowercase name' };
       if (path === '/api/setup/verify') return { data: { ok: true, name: 'Juniper', id: '0', invite: 'https://discord.com/developers/applications' } };

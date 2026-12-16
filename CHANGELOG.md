@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.8.0 — 2026-12-16
+- **Sign in with your Nexus account** (Settings → Nexus account):
+  - Upload this computer's rings, roles, default statuses, notification settings and templates, and download them on another computer.
+  - **Let my phone connect by signing in:** the phone app's connect screen gets a "Sign in with your Nexus account" button, so there's no QR code to scan.
+  - Uses the Nexus server's public key, and row level security means you only ever see your own data. Needs `supabase/orrery_sync.sql` run once.
+- **Agent templates.** New agents can start from Researcher, Coder, News, Watcher or Assistant, or from any agent you save with **Save as template**. Templates keep the role, persona, default statuses and ring, and never tokens.
+- **Notifications**, even with the window closed:
+  - when a routine finishes (with its tokens and cost) or fails
+  - when the gateway stops or comes back
+  - when a handoff is waiting for you
+  - when a check-up finds a new problem
+  
+  You can set quiet hours.
+- **Menu-bar Orrery.** The Orrery mark sits in the menu bar with how many agents are working. From it you can see each agent's status, set a quick status for one agent or everyone, open a chat, or restart the gateway. Closing the window keeps Orrery running there; you can turn that off.
+- **Routine editor.** **+ New routine** and **Edit** on every routine: name, schedule (with presets), instructions, and where the result goes. You can also delete a routine. It all goes through Hermes' own `hermes cron` commands.
+- **Chat.** A new Chat page to message any agent without Discord. It keeps the same Hermes session, so the agent remembers the conversation, and shows tokens and cost for each reply.
+- **Cost by agent and routine.** Usage shows the last 7 days by agent and by routine (runs, per run, total) and compares with the week before. Routines show their 7-day cost too.
+- **Health check-ups.** Every 15 minutes Orrery checks for:
+  - the gateway being down
+  - the status service being off
+  - a missing plugin
+  - **a folder setting pointing to a folder that no longer exists** (like a renamed vault), with a picker to choose the right one
+  - two agents sharing one bot token
+  - a routine that failed
+  - macOS blocking a job ("Operation not permitted"), with a button that opens Full Disk Access
+  - iCloud files that aren't downloaded, with a button to download them
+  - low disk space
+- **Fixed:** after closing an agent's drawer, its label no longer stays stuck to the planet. The planet on "Add a new agent" now rides its ring exactly.
+- **New commands:** `orrery chat NAME "hi"`, `orrery costs`, `orrery checkup`.
+
 ## 0.7.1 — 2026-12-15
 - **Agents and Personas are one page.** Each agent's card shows:
   - its role, which you can edit right there and which saves as you type

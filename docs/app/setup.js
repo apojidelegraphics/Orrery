@@ -50,7 +50,7 @@
           <div class="meta">${p.model ? `<span class="tag">${S.esc(p.model)}</span>` : ''}${a.platforms.length ? a.platforms.map((x) => `<span class="tag${x.configured ? ' ok' : ' pa'}">${x.configured ? '✓' : '!'} ${S.esc(x.label)}</span>`).join('') : '<span class="tag pa">No platform</span>'}<span class="ring-l">◎ ${S.esc(ringName(a.ring))} ring</span></div>
           <pre class="soul" data-soul="${S.esc(a.name)}" title="Edit ${S.esc(a.title)}\u2019s persona">${S.esc(soul || 'No SOUL.md yet. Click to write one.')}</pre>
           ${a.done < a.total ? `<ul class="checks2">${CHECKS.map(([k, t]) => `<li class="${a.checks[k] ? 'ok' : ''}">${a.checks[k] ? '✓' : '○'} ${t}</li>`).join('')}</ul>` : ''}
-          <div class="btns" style="justify-content:flex-start"><button class="b b2 sm" data-soul="${S.esc(a.name)}">Edit persona</button><button class="b ${a.done < a.total ? 'b1' : 'b2'} sm" data-wz-edit="${S.esc(a.name)}"${off ? ' disabled' : ''}>${a.done < a.total ? 'Finish setting up' : 'Edit setup'}</button></div>
+          <div class="btns" style="justify-content:flex-start"><button class="b b2 sm" data-soul="${S.esc(a.name)}">Edit persona</button>${off ? '' : `<button class="b b2 sm" data-tpl-save="${S.esc(a.name)}" title="Save its role, persona, statuses and ring to start new agents from">Save as template</button>`}<button class="b ${a.done < a.total ? 'b1' : 'b2'} sm" data-wz-edit="${S.esc(a.name)}"${off ? ' disabled' : ''}>${a.done < a.total ? 'Finish setting up' : 'Edit setup'}</button></div>
         </div>`; }).join('') || '<div class="empty">Hermes has no agents yet. Add your first one above.</div>'}</div>
       <div class="sub2" style="margin:16px 4px">${S.esc(S.BRAND_LINE)}</div>`;
   }
@@ -69,6 +69,7 @@
       const first = a.platforms.find((x) => x.configured) || a.platforms[0];
       if (first && !a.checks.platform) wz.platform = first.key;
     }
+    if (mode === 'new') ST.tpls = await call('/api/templates').catch(() => []);
     $('wiz').hidden = false; draw();
     setTimeout(() => { const f = $('wiz').querySelector('input:not([disabled]),textarea'); if (f) f.focus(); }, 60);
   }
@@ -91,7 +92,8 @@
 
   function who() {
     const others = state.agents.filter((a) => a.name !== wz.name);
-    return `<div class="wz-grid">
+    const T = wz.mode === 'new' ? (ST.tpls || []) : [];
+    return `${T.length ? `<div class="tplrow"><span class="sub2">Start from</span><button class="chip2${!wz.tpl ? ' on' : ''}" data-wz-tpl="">Blank</button>${T.map((t) => `<button class="chip2${wz.tpl === t.id ? ' on' : ''}" data-wz-tpl="${S.esc(t.id)}" title="${S.esc(t.description || '')}">${t.builtin ? '' : '★ '}${S.esc(t.name)}</button>`).join('')}</div>` : ''}<div class="wz-grid">
       ${wz.mode === 'new' ? `<label class="fld"><span>Name</span><input class="input" id="wz-name" value="${S.esc(wz.name)}" maxlength="32" placeholder="e.g. juniper" autocomplete="off" spellcheck="false"><em class="${wz.nameOk ? 'ok' : 'pa'}" id="wz-namemsg">${S.esc(wz.nameMsg || 'Lowercase letters, numbers, - or _. This is also its Hermes profile name.')}</em></label>` : ''}
       <label class="fld"><span>Role</span><input class="input" id="wz-role" value="${S.esc(wz.role)}" maxlength="40" placeholder="What it does, in a few words"><span class="chips2">${ROLE_IDEAS.map((r) => `<button class="chip2${wz.role === r ? ' on' : ''}" data-wz-role="${S.esc(r)}">${S.esc(r)}</button>`).join('')}</span></label>
       ${wz.mode === 'new' ? `<label class="fld"><span>What it’s good at <i>(optional)</i></span><input class="input" id="wz-desc" value="${S.esc(wz.description)}" maxlength="300" placeholder="One or two sentences. Hermes uses this to route tasks to it."></label>
@@ -179,7 +181,7 @@
     const body = { agent: wz.name, restart: !!wz.restart };
     if (wz.mode === 'new') Object.assign(body, { name: wz.name, description: wz.description, clone_from: wz.clone_from });
     if (wz.mode === 'new' || wz.role !== (wz.existing || {}).role) body.role = wz.role;
-    if (wz.soul && wz.soul !== wz.soulOrig) body.soul = wz.soul;
+    if (wz.soul && wz.soul !== wz.soulOrig) body.soul = wz.soul.replace(/\{title\}/g, cap(wz.name) || wz.title);
     const vals = {}; for (const [k, v] of Object.entries(wz.values)) if (v && v.trim()) vals[k] = v.trim();
     if (wz.platform && (Object.keys(vals).length || wz.copy_from)) Object.assign(body, { platform: wz.platform, values: vals, copy_from: wz.copy_from });
     if (JSON.stringify(wz.defaults) !== wz.defaultsOrig || wz.mode === 'new') { body.defaults = wz.defaults; body.rotate_minutes = wz.rotate; }
@@ -215,6 +217,14 @@
     if (t.closest('[data-wz-back]')) { wz.step = Math.max(0, wz.step - 1); return draw(); }
     const go = t.closest('[data-wz-go]'); if (go && !go.disabled) { wz.step = +go.dataset.wzGo; return draw(); }
     if (t.closest('[data-wz-finish]')) return finish();
+    const tp = t.closest('[data-wz-tpl]');
+    if (tp) {
+      const tpl = (ST.tpls || []).find((x) => x.id === tp.dataset.wzTpl);
+      wz.tpl = tpl ? tpl.id : '';
+      if (tpl) Object.assign(wz, { role: tpl.role || wz.role, soul: tpl.soul || '', defaults: (tpl.defaults || []).slice(), rotate: tpl.rotate_minutes || 20, ring: (ST.rings || []).some((r) => r.id === tpl.ring) ? tpl.ring : '', description: tpl.description && !tpl.description.startsWith('Made from') ? tpl.description : wz.description });
+      else Object.assign(wz, { soul: '', defaults: [], ring: '' });
+      return draw();
+    }
     const ro = t.closest('[data-wz-role]'); if (ro) { wz.role = ro.dataset.wzRole; return draw(); }
     const pl = t.closest('[data-wz-plat]'); if (pl) { if (wz.platform !== pl.dataset.wzPlat) { wz.platform = pl.dataset.wzPlat; wz.values = {}; wz.verify = null; wz.copy_from = ''; } return draw(); }
     const sh = t.closest('[data-wz-show]'); if (sh) { wz.show[sh.dataset.wzShow] = !wz.show[sh.dataset.wzShow]; return draw(); }

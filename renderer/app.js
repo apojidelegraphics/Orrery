@@ -44,12 +44,13 @@ async function loadView(v) {
   try {
     if (v === 'routines') { state.routines = await call('/api/routines'); renderRoutines(); }
     if (v === 'handoffs') { state.handoffs = await call('/api/handoffs'); renderHandoffs(); }
-    if (v === 'health') { state.health = await call('/api/health'); renderHealth(); }
+    if (v === 'health') { state.health = await call('/api/health'); renderHealth(); if (window.OrreryMore && !state.checksAt) { state.checksAt = 1; window.OrreryMore.checkups(); } }
     if (v === 'statuses') renderStatuses();
+    if (v === 'chat' && window.OrreryMore && !(document.activeElement && document.activeElement.id === 'chat-in') && !window.OrreryMore.M.chat.busy && !window.OrreryMore.M.chat.data) await window.OrreryMore.chat();
     if (v === 'agents' && window.OrrerySetup && !window.OrrerySetup.isOpen() && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#agents'))) await window.OrrerySetup.load();
     if (v === 'phone' && !state.sharing) { state.phone = await call('/api/phone').catch(() => null); renderPhone(); }
     if (v === 'activity') { state.activity = await call('/api/activity?limit=120'); renderActivity(); }
-    if (v === 'usage') { state.usage = await call('/api/usage'); renderUsage(); call('/api/limits').then((l) => { state.limits = l; renderLimits(); renderSystemLimits(); }).catch(() => {}); }
+    if (v === 'usage') { state.usage = await call('/api/usage'); renderUsage(); if (window.OrreryMore) window.OrreryMore.costs(); call('/api/limits').then((l) => { state.limits = l; renderLimits(); renderSystemLimits(); }).catch(() => {}); }
     if (v === 'logs' && ($('log-live').checked || !$('logs').textContent)) await loadLogs();
     if (v === 'settings' && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#settings'))) {
       state.settings = await call('/api/settings'); renderSettings();
@@ -331,9 +332,12 @@ cv.addEventListener('click', (e) => { const h = hitTest(e); if (h) select(h); el
 function fmt(iso) { return iso ? new Date(iso).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '—'; }
 function renderRoutines() {
   const R = state.routines;
-  $('routines').innerHTML = '<tr><th>Next</th><th>Agent</th><th>Routine</th><th>Schedule</th><th>Last run</th><th>Delivers to</th><th></th></tr>' +
-    (R.map((r) => `<tr><td>${r.enabled ? fmt(r.next_run) : '<span class="no">paused</span>'}</td><td>${S.esc(r.agent)}</td><td>${S.esc(r.name)}${r.gated ? ' <span class="no">(gated)</span>' : ''}</td><td style="font-family:JetBrains Mono,monospace;font-size:12px">${S.esc(r.schedule)}</td><td class="${r.last_status === 'ok' ? 'ok' : r.last_status ? 'pa' : 'no'}">${S.esc(r.last_status || 'not run yet')}</td><td title="${S.esc(r.deliver)}">${S.esc(r.deliver_label || r.deliver)}</td>
-      <td style="white-space:nowrap">${state.coreInfo.core === 'demo' ? '' : `<button class="mini-b" data-rt="run" data-agent-r="${S.esc(r.agent)}" data-id="${S.esc(r.id)}" title="Run on the next scheduler tick">Run now</button> ${r.enabled ? `<button class="mini-b" data-rt="pause" data-agent-r="${S.esc(r.agent)}" data-id="${S.esc(r.id)}">Pause</button>` : `<button class="mini-b go" data-rt="resume" data-agent-r="${S.esc(r.agent)}" data-id="${S.esc(r.id)}">Resume</button>`}`}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">No routines found.</td></tr>');
+  const CJ = (window.OrreryMore && window.OrreryMore.M.costs) ? Object.fromEntries(window.OrreryMore.M.costs.routines.map((j) => [j.agent + '/' + j.id, j])) : {};
+  if (window.OrreryMore && !window.OrreryMore.M.costs && !state.costsAsked) { state.costsAsked = 1; window.OrreryMore.costs().then(() => renderRoutines()); }
+  const spent = (r) => { const j = CJ[r.agent + '/' + r.id]; return j ? `${fmtTok(j.avg_tokens)}/run${j.cost ? ' · $' + j.cost.toFixed(2) : ''}` : '—'; };
+  $('routines').innerHTML = '<tr><th>Next</th><th>Agent</th><th>Routine</th><th>Schedule</th><th>Last run</th><th>7 days</th><th>Delivers to</th><th></th></tr>' +
+    (R.map((r) => `<tr><td>${r.enabled ? fmt(r.next_run) : '<span class="no">paused</span>'}</td><td>${S.esc(r.agent)}</td><td>${S.esc(r.name)}${r.gated ? ' <span class="no">(gated)</span>' : ''}</td><td style="font-family:JetBrains Mono,monospace;font-size:12px">${S.esc(r.schedule)}</td><td class="${r.last_status === 'ok' ? 'ok' : r.last_status ? 'pa' : 'no'}">${S.esc(r.last_status || 'not run yet')}</td><td style="white-space:nowrap;color:var(--mute)">${spent(r)}</td><td title="${S.esc(r.deliver)}">${S.esc(r.deliver_label || r.deliver)}</td>
+      <td style="white-space:nowrap">${state.coreInfo.core === 'demo' ? '' : `<button class="mini-b" data-redit="${S.esc(r.id)}" data-agent-r="${S.esc(r.agent)}">Edit</button> <button class="mini-b" data-rt="run" data-agent-r="${S.esc(r.agent)}" data-id="${S.esc(r.id)}" title="Run on the next scheduler tick">Run now</button> ${r.enabled ? `<button class="mini-b" data-rt="pause" data-agent-r="${S.esc(r.agent)}" data-id="${S.esc(r.id)}">Pause</button>` : `<button class="mini-b go" data-rt="resume" data-agent-r="${S.esc(r.agent)}" data-id="${S.esc(r.id)}">Resume</button>`}`}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No routines yet. Press + New routine to make one.</td></tr>');
 }
 function renderHandoffs() {
   const cols = { open: [], done: [], declined: [] };
@@ -467,8 +471,10 @@ function renderSettings() {
   <div class="sset glass"><h3>Status service</h3><p>The background service that puts statuses on Discord and Telegram and serves the phone app.</p>
     <div class="btns" style="max-width:520px"><button class="b b1 sm" id="takeover2">Hand control to Orrery / repair</button></div>
     <div class="frow" style="margin-top:12px"><span>Version</span><span>Orrery ${S.esc(st.version)} · phone/web API on 127.0.0.1:${st.api_port}</span></div></div>
+  <div id="settings-more"></div>
   <div class="sset glass about"><h3>About</h3>${S.BRAND_HTML}</div>
   <div class="sub2" style="margin:10px 4px">Changes save as you make them.</div>`;
+  if (window.OrreryMore) window.OrreryMore.settingsExtra();
 }
 function orbitFromForm() {
   const rings = [...document.querySelectorAll('[data-ringname]')].map((el) => ({ id: el.dataset.ringname, name: el.value.trim() || 'Ring' }));
@@ -559,8 +565,16 @@ async function bulk(set) {
     $('bulk-text').value = ''; toast(set ? `Set for all ${state.agents.length} agents` : 'Cleared every custom status'); await refresh();
   } catch (e) { toast('Error: ' + e.message); }
 }
-function select(name) { state.sel = name; state.open = true; if (state.view === 'system') zoomTo(true); renderSystem(); }
-function closePanel() { state.open = false; zoomTo(false); renderPanel(); }
+function select(name) { clearTimeout(closePanel.t); state.sel = name; state.open = true; if (state.view === 'system') zoomTo(true); renderSystem(); }
+// Closing zooms back out, then lets go of the planet so its label doesn't stay stuck to it.
+function closePanel() { state.open = false; zoomTo(false); renderPanel(); clearTimeout(closePanel.t); closePanel.t = setTimeout(() => { if (!state.open) { state.sel = null; renderSystem(); } }, ZOOM_MS + 50); }
+function goView(v) { const n = document.querySelector(`.nav[data-view="${v}"]`); if (n) n.click(); }
+if (window.orrery.onGoto) window.orrery.onGoto((v) => {
+  if (v.startsWith('chat:')) { if (window.OrreryMore) window.OrreryMore.openChat(v.slice(5)); goView('chat'); }
+  else if (v.startsWith('agent:')) { goView('system'); setTimeout(() => select(v.slice(6)), 300); }
+  else goView(v);
+});
+if (window.orrery.onRefresh) window.orrery.onRefresh(() => refresh());
 function current() { return state.agents.find((a) => a.name === state.sel); }
 async function saveDefaults(list) { const a = current(); await call('/api/defaults', { agent: a.name, defaults: list }); await refresh(); }
 function setRail(mini) { $('app').classList.toggle('mini', mini); store.set('orrery.rail', mini ? 'mini' : 'full'); }
@@ -656,7 +670,7 @@ document.addEventListener('click', async (e) => {
     try { const r = await call('/api/gateway/restart', {}); toast(r.message || 'Gateway restarted'); } catch (err) { toast('Error: ' + err.message); }
     loadView('health'); return;
   }
-  if (e.target.closest('#health-refresh')) { loadView('health'); toast('Checked again'); return; }
+  if (e.target.closest('#health-refresh')) { loadView('health'); if (window.OrreryMore) window.OrreryMore.checkups(true); toast('Checked again'); return; }
   if (e.target.closest('#open-palette')) return openPalette();
   const pi = e.target.closest('[data-pal]'); if (pi) return runPalette(+pi.dataset.pal);
   if (e.target.id === 'palette') return closePalette();

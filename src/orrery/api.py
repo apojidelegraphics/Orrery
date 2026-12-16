@@ -307,6 +307,36 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, plan_limits(refresh=q.get("refresh") == "1"))
         if path == "/api/phone":
             return self._send(200, _phone_info())
+        if path == "/api/account":
+            from .account import status
+            return self._send(200, status())
+        if path == "/api/templates":
+            from .templates import all_templates
+            return self._send(200, all_templates())
+        if path == "/api/routine/get":
+            from .routine_edit import PRESETS, get
+            try:
+                return self._send(200, {**get(q.get("agent", ""), q.get("id", "")), "presets": PRESETS})
+            except ValueError as e:
+                return self._send(404, {"error": str(e)})
+        if path == "/api/chat":
+            from .chat import history
+            try:
+                return self._send(200, history(q.get("agent", "")))
+            except ValueError as e:
+                return self._send(404, {"error": str(e)})
+        if path == "/api/costs":
+            from .usage import costs
+            return self._send(200, costs(int(q.get("days") or 7)))
+        if path == "/api/checkups":
+            from .checkups import run
+            return self._send(200, run(force=q.get("force") == "1"))
+        if path == "/api/events":
+            from .events import collect
+            return self._send(200, collect())
+        if path == "/api/notifications":
+            from .events import prefs
+            return self._send(200, prefs())
         if path == "/api/platforms":
             from .platforms import catalog
             return self._send(200, catalog())
@@ -367,6 +397,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True, "lines": lines})
         if path.startswith("/api/setup/"):
             return self._setup_post(path, body)
+        if path.startswith(("/api/account/", "/api/templates/", "/api/routine/", "/api/chat/", "/api/checkups/")) or path == "/api/notifications":
+            return self._more_post(path, body)
         if path == "/api/routine":
             from .info import routine_action
             a = find(str(body.get("agent", "")))
@@ -461,6 +493,71 @@ def _setup_post(self, path: str, body: dict):
 
 
 Handler._setup_post = _setup_post
+
+
+def _more_post(self, path: str, body: dict):
+    """Account, templates, routine editor, chat, check-up fixes and notification settings."""
+    from . import account
+    phone = _from_phone(self.headers)
+    try:
+        if path.startswith("/api/account/"):
+            if phone:
+                return self._send(403, {"error": "Sign in on your computer"})
+            if path == "/api/account/signin":
+                return self._send(200, account.sign_in(body.get("email", ""), body.get("password", "")))
+            if path == "/api/account/signout":
+                account.sign_out()
+                return self._send(200, account.status())
+            if path == "/api/account/push":
+                return self._send(200, account.push())
+            if path == "/api/account/pull":
+                return self._send(200, account.pull())
+            if path == "/api/account/phone":
+                info = _phone_info() if body.get("on") else {}
+                return self._send(200, account.set_phone_signin(bool(body.get("on")), info.get("url"), info.get("token")))
+        if path == "/api/templates/save":
+            from .templates import from_agent, save_template
+            t = from_agent(str(body["agent"]), str(body.get("name") or "")) if body.get("agent") else save_template(body)
+            return self._send(200, t)
+        if path == "/api/templates/delete":
+            from .templates import delete_template
+            delete_template(str(body.get("id", "")))
+            return self._send(200, {"ok": True})
+        if path.startswith("/api/routine/"):
+            from . import routine_edit as re_
+            a, jid = str(body.get("agent", "")), str(body.get("id", ""))
+            if path == "/api/routine/create":
+                ok, msg = re_.create(a, str(body.get("schedule", "")), str(body.get("prompt", "")), str(body.get("name", "")), str(body.get("deliver", "")))
+            elif path == "/api/routine/edit":
+                ok, msg = re_.edit(a, jid, *(body.get(k) for k in ("schedule", "prompt", "name", "deliver")))
+            elif path == "/api/routine/remove":
+                ok, msg = re_.remove(a, jid)
+            else:
+                return self._send(404, {"error": "not found"})
+            return self._send(200 if ok else 500, {"ok": ok, "message": msg, **({} if ok else {"error": msg})})
+        if path == "/api/chat/send":
+            from .chat import send
+            return self._send(200, send(str(body.get("agent", "")), str(body.get("text", ""))))
+        if path == "/api/chat/clear":
+            from .chat import clear, history
+            clear(str(body.get("agent", "")))
+            return self._send(200, history(str(body.get("agent", ""))))
+        if path == "/api/checkups/fix":
+            from .checkups import apply_fix
+            if phone and body.get("action") in ("repoint_path", "download_icloud", "open_fda"):
+                return self._send(403, {"error": "Do this one on your computer"})
+            return self._send(200, apply_fix(str(body.get("action", "")), body.get("args") or {}))
+        if path == "/api/notifications":
+            from .events import save_prefs
+            return self._send(200, save_prefs(body))
+    except account.AccountError as e:
+        return self._send(400, {"error": str(e)})
+    except (ValueError, KeyError, RuntimeError, OSError) as e:
+        return self._send(400, {"error": str(e)})
+    return self._send(404, {"error": "not found"})
+
+
+Handler._more_post = _more_post
 
 
 def serve_background(port: int = API_PORT):

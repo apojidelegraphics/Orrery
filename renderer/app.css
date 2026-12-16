@@ -309,3 +309,55 @@ details.more{grid-column:1/-1}details.more summary{cursor:pointer;color:var(--mu
 @media (min-width:761px){.app.small .side-foot{background:rgba(11,15,25,.98);border-top:1px solid var(--line);margin-bottom:-14px}}
 .stat{container-type:inline-size}
 @container (max-width:190px){.spark{display:none}}
+
+/* ---------- 0.8: the "Add a new agent" planet rides its ring exactly ---------- */
+.nc-art .pl{left:0;top:0;margin:0;translate:-8px -8px;offset-path:path("M 1 55 A 54 25 0 1 0 109 55 A 54 25 0 1 0 1 55");offset-rotate:0deg;animation:ncpath 16s linear infinite,ncz 16s steps(1) infinite}
+@keyframes ncpath{from{offset-distance:0%}to{offset-distance:100%}}
+@keyframes ncz{0%{z-index:3;scale:1.08}50%{z-index:0;scale:.82}}
+.nc-art{width:110px;height:110px}
+
+/* ---------- 0.8: chat ---------- */
+#view-chat{padding-bottom:24px}
+.chatbox{flex:1;min-height:0;margin-top:18px}
+.chatwrap{display:grid;grid-template-columns:230px 1fr;gap:12px;height:100%}
+.chatlist{border:1px solid var(--line);border-radius:16px;padding:8px;overflow:auto}
+.crow{display:flex;gap:10px;align-items:center;width:100%;padding:8px;border-radius:10px;text-align:left}.crow:hover{background:rgba(255,255,255,.04)}.crow.on{background:var(--panel2)}
+.crow b{display:block;font-size:13.5px}.crow small{display:block;color:var(--dim);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+.chatmain{border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.chath{display:flex;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}.chath .grow{flex:1}
+.msgs{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:78%}.msg.me{align-self:flex-end;text-align:right}
+.bub{display:inline-block;text-align:left;padding:10px 13px;border-radius:14px;background:rgba(28,35,54,.85);border:1px solid var(--line);font-size:13.5px;line-height:1.5;overflow-wrap:anywhere}
+.msg.me .bub{background:linear-gradient(180deg,rgba(243,217,164,.2),rgba(217,178,111,.12));border-color:rgba(217,178,111,.35)}
+.msg.err .bub{border-color:rgba(255,191,105,.4);color:var(--amber)}
+.bub pre{background:#05070c;border:1px solid var(--line);border-radius:8px;padding:8px;font:12px "JetBrains Mono",monospace;white-space:pre-wrap;margin:6px 0}.bub code{font:12px "JetBrains Mono",monospace;color:var(--gold)}.bub a{color:var(--sky);cursor:pointer;text-decoration:underline}
+.mt{font-size:11px;color:var(--dim);margin-top:4px}
+.typing{display:inline-flex;gap:4px}.typing i{width:6px;height:6px;border-radius:50%;background:var(--mute);animation:tp 1.2s infinite}.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+@keyframes tp{0%,60%,100%{opacity:.25}30%{opacity:1}}
+.composer{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}.composer .input{resize:none;font-size:13.5px}.composer .b{flex:none;padding:10px 20px}
+.chatnote{padding:0 14px 10px;font-size:11px;color:var(--dim)}
+@media (max-width:760px){.chatwrap{grid-template-columns:1fr}.chatlist{display:flex;overflow-x:auto}.crow{flex:none;width:auto}.crow small{display:none}.chatmain{min-height:70vh}}
+
+/* ---------- 0.8: check-ups ---------- */
+.checkups{border:1px solid var(--line);border-radius:14px;padding:4px 0}
+.cu{display:grid;grid-template-columns:26px 1fr auto;gap:10px;align-items:start;padding:12px 16px;border-bottom:1px solid var(--line);font-size:13px}.cu:last-child{border-bottom:0}
+.cu .ic{font-weight:700}.cu.error .ic{color:var(--red)}.cu.warn .ic{color:var(--amber)}.cu.ok .ic{color:var(--mint)}
+.cu .b{flex:none;padding:7px 14px;align-self:center}
+
+/* ---------- 0.8: settings: account + notifications ---------- */
+.acct{display:flex;gap:12px;align-items:center}.acct .grow{flex:1}
+.av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(180deg,var(--gold),var(--brass));color:#1a1408;font-weight:700;overflow:hidden;flex:none}.av img{width:100%;height:100%;object-fit:cover}
+.acctform{display:flex;gap:8px;max-width:620px}.acctform .input{flex:1}.acctform .b{flex:none;padding:9px 18px}
+.togs{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px;margin-bottom:12px}
+.tog{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;font-size:13px}
+.tog input{display:none}.tog>span{width:32px;height:18px;border-radius:99px;background:rgba(255,255,255,.12);position:relative;flex:none;margin-top:1px;transition:.2s}
+.tog>span::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#cfd3df;transition:.2s}
+.tog input:checked+span{background:linear-gradient(180deg,var(--gold),var(--brass))}.tog input:checked+span::after{left:16px;background:#1a1408}
+[data-open]{cursor:pointer;color:var(--sky)}
+
+/* ---------- 0.8: routines + templates ---------- */
+.redit{display:flex;flex-direction:column;gap:12px}.redit textarea{font:12.5px/1.5 "JetBrains Mono",monospace;resize:vertical}
+#modal .card:has(.redit){width:min(760px,100%)}
+.linkb.danger{color:var(--red)}
+.tplrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:14px}.tplrow .sub2{margin-right:4px}
+.nexus-in{border:1px solid var(--line2);border-radius:14px;padding:12px 14px;background:rgba(217,178,111,.06)}.nexus-in .b{flex:none;width:100%}

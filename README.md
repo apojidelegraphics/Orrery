@@ -41,6 +41,10 @@ Orrery puts all of that in one place and lets you change it.
   - While an agent is actually working, its live task shows first.
 - 📡 **Shows up where your agents live:** the status daemon keeps each bot's Discord custom status and Telegram bio in sync.
 - 🌙 **Real online / idle:** statuses go out through each agent's own Discord connection inside Hermes, so the idle moon works and there's only one bot session.
+- 💬 **Chat with any agent**, see **cost by agent and routine**, and **make or edit routines** right in the app.
+- 🔔 **Notifications and a menu-bar icon:** Orrery tells you when a routine finishes or fails, the gateway stops, or a handoff is waiting for you. The menu bar shows who's working and sets quick statuses.
+- 🩺 **Health check-ups** catch stale folder paths, blocked background jobs, shared bot tokens and more, with one-click fixes.
+- 👤 **Sign in with your Nexus account** to carry your settings and templates between computers, and to connect your phone by signing in.
 - 🧭 **A dashboard for Hermes:** System, Statuses, Handoffs, Activity, Routines (run, pause, resume), Personas, Usage with plan limits, Logs, Health (restart the gateway) and Settings, in the desktop app, the terminal app and on your phone. ⌘K jumps anywhere.
 - 🛰 **orrery-agent plugin:** gives agents an `orrery_status` tool, and shows tasks like *"Searching the web"* automatically while they work.
 - ◷ **Routines:** every scheduled job across every agent, with next run, last result, and whether it's gated.
@@ -117,6 +121,7 @@ Your key stays on your phone and only goes to your own computer. Nothing is expo
 | `orrery agents` | What every agent is showing right now |
 | `orrery new NAME --role "Researcher"` | Make a new agent (a Hermes profile); `--clone-from AGENT` copies model and settings, never bot tokens |
 | `orrery platforms` · `orrery connect NAME discord` | Every platform Hermes supports · connect an agent to one (tokens are typed hidden) |
+| `orrery chat NAME "hi"` · `orrery costs` · `orrery checkup` | Message an agent · cost by routine · look for problems |
 | `orrery rings` | Your rings (`rings set "Core, Builders, Watch"`, `rings place NAME RING [POSITION]`) |
 | `orrery status NAME "Deep work" --for 2h` | Custom status for 2 hours, then back to defaults |
 | `orrery clear NAME` | Drop the custom status now |
