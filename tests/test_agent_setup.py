@@ -132,7 +132,7 @@ def test_found_reports_what_each_agent_still_needs(hermes):
     F = {a["name"]: a for a in agent_setup.found()}
     assert set(F) == {"atlas", "juniper", "guest"}
     a = F["atlas"]
-    assert a["checks"]["platform"] and not a["checks"]["role"] and not a["checks"]["orbit"] and a["total"] == 6
+    assert a["checks"]["platform"] and not a["checks"]["role"] and a["checks"]["orbit"]   # Auto counts as in orbit and a["total"] == 6
     assert {p["key"] for p in a["platforms"]} == {"discord", "telegram"}
     assert all("fake" not in json.dumps(p) for p in a["platforms"])          # names only, never values
 

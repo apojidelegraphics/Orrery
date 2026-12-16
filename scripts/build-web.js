@@ -41,4 +41,10 @@ fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({
   background_color: '#070a11', theme_color: '#070a11', description: 'Your Hermes agents, in orbit.',
   icons: [{ src: 'icon.png', sizes: '1024x1024', type: 'image/png', purpose: 'any' }, { src: 'icon-square.png', sizes: '1024x1024', type: 'image/png', purpose: 'maskable' }],
 }, null, 2) + '\n');
+// The website's version pill always shows this version (the page also asks GitHub for the newest release).
+const site = path.join(root, 'docs', 'index.html');
+if (fs.existsSync(site)) {
+  const page = fs.readFileSync(site, 'utf8').replace(/(<span id="vertext">)v[0-9][^ <]* /, `$1v${ver} `);
+  fs.writeFileSync(site, page);
+}
 console.log('✓ docs/app built');

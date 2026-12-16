@@ -135,7 +135,7 @@ function createWindow() {
 
 app.whenReady().then(async () => {
   app.setAboutPanelOptions({ applicationName: 'Orrery', applicationVersion: app.getVersion(), version: '',
-    copyright: '© 2026 Apoji Group', credits: 'An Apoji Instruments project. Made by Apoji Delegraphics.' });
+    copyright: '© 2026 Apoji Group', credits: 'An Apoji Instruments project. Made by Apoji Delegraphics. Designed by Apoji Studios.' });
   createWindow();
   await startCore();
   if (win) win.webContents.send('orrery:ready');

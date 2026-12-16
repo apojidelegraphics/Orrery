@@ -34,7 +34,7 @@ Orrery puts all of that in one place and lets you change it.
 
 ## Features
 - 🪐 **Orbit view:** your agents as planets around you. Name your rings and have up to six; choose which ring each agent is on and where it sits around it. Click a planet and Orrery zooms in on it. Working agents move faster and leave a trail.
-- ➕ **Agents page:** finish setting up the agents Hermes already has (platform, role, persona, statuses, orbit spot, plugin), or add a new agent step by step. It works with every chat platform Hermes supports, with steps for each. Discord and Telegram tokens are checked before they're saved, and Discord gives you the invite link.
+- ➕ **Agents page (with personas):** every agent's role, model and SOUL.md side by side, editable in place. From there you can also finish setting up the agents Hermes already has (platform, role, persona, statuses, orbit spot, plugin), or add a new agent step by step. It works with every chat platform Hermes supports, with steps for each. Discord and Telegram tokens are checked before they're saved, and Discord gives you the invite link.
 - ◐ **Statuses that make sense**
   - Each agent has a rotating list of **default statuses** you can edit.
   - You can set a **custom status for a set time** (30m, 2h, until tonight, 18:30). When it runs out, the agent goes back to its defaults.
@@ -182,4 +182,4 @@ Issues and PRs welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Security reports
 `orrery setup --remove`, then `bash scripts/uninstall.sh` (or `scripts\uninstall.ps1` on Windows). Your statuses stay in `~/.hermes/orrery`.
 
 ---
-<p align="center"><sub>An <b>Apoji Instruments</b> project · Made by <b>Apoji Delegraphics</b> · © 2026 Apoji Group · MIT<br>Hermes Agent is made by Nous Research. Orrery isn't affiliated with Nous Research, Discord or the other platforms it connects to.</sub></p>
+<p align="center"><sub>An <b>Apoji Instruments</b> project · Made by <b>Apoji Delegraphics</b> · Designed by <b>Apoji Studios</b> · © 2026 Apoji Group · MIT<br>Hermes Agent is made by Nous Research. Orrery isn't affiliated with Nous Research, Discord or the other platforms it connects to.</sub></p>

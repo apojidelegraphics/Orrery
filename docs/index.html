@@ -44,7 +44,7 @@ footer{padding:70px 0 50px;color:var(--mute);font-size:13px;text-align:center;li
 <div class="links"><a href="#features">Features</a><a href="#phone">Phone</a><a href="#terminal">Terminal</a><a href="#setup">Set up</a><a href="https://github.com/apojidelegraphics/Orrery">GitHub</a></div></nav>
 
 <div class="hero">
-  <a class="pill" id="ver" href="https://github.com/apojidelegraphics/Orrery/releases/latest"><span class="dot"></span><span id="vertext">v0.7.0 · an Apoji Instruments project</span></a>
+  <a class="pill" id="ver" href="https://github.com/apojidelegraphics/Orrery/releases/latest"><span class="dot"></span><span id="vertext">v0.7.1 · an Apoji Instruments project</span></a>
   <h1>Every agent,<br>in <em>orbit</em>.</h1>
   <p class="lead">Orrery is the dashboard for your <a href="https://github.com/NousResearch/hermes-agent">Hermes</a> agents. See what each one is doing, set their statuses, run their routines, watch your plan limits and keep the whole team healthy, on your desktop, in your terminal and on your phone.</p>
   <div class="cta"><a class="btn b1" id="dl-main" href="https://github.com/apojidelegraphics/Orrery/releases/latest">Download for your computer</a><a class="btn b2" href="app/#demo">Try the live demo</a></div>
@@ -122,16 +122,22 @@ footer{padding:70px 0 50px;color:var(--mute);font-size:13px;text-align:center;li
 <tr><td><b>Slack</b></td><td class="y">✓</td><td class="p">planned</td><td class="p">planned</td></tr>
 <tr><td>iMessage · WhatsApp · Signal · Matrix · Email…</td><td class="y">✓</td><td class="n">— (no bot status there)</td><td class="n">—</td></tr></table></section>
 
-<footer><div class="brandline">APOJI <b>INSTRUMENTS</b></div>Orrery is an Apoji Instruments project, made by Apoji Delegraphics.<br>© 2026 Apoji Group · MIT · <a href="https://github.com/apojidelegraphics/Orrery">GitHub</a> · <a href="https://github.com/apojidelegraphics/Orrery/blob/main/CHANGELOG.md">What's new</a><br>Hermes Agent is made by Nous Research. Orrery isn't affiliated with Nous Research, Discord or the other platforms it connects to.</footer>
+<footer><div class="brandline">APOJI <b>INSTRUMENTS</b></div>Orrery is an Apoji Instruments project, made by Apoji Delegraphics and designed by Apoji Studios.<br>© 2026 Apoji Group · MIT · <a href="https://github.com/apojidelegraphics/Orrery">GitHub</a> · <a href="https://github.com/apojidelegraphics/Orrery/blob/main/CHANGELOG.md">What's new</a><br>Hermes Agent is made by Nous Research. Orrery isn't affiliated with Nous Research, Discord or the other platforms it connects to.</footer>
 </div>
 <script>
 // Show the latest release and point the download button at the right file for this computer.
 (async () => {
   try {
-    const r = await fetch('https://api.github.com/repos/apojidelegraphics/Orrery/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
+    const gh = (p) => fetch('https://api.github.com/repos/apojidelegraphics/Orrery/' + p, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+    const newer = (a, b) => { const x = a.replace(/^v/, '').split('.').map(Number), y = b.replace(/^v/, '').split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+    const pill = document.getElementById('vertext'), shown = (pill.textContent.match(/v[0-9.]+/) || ['v0'])[0];
+    const r = await gh('releases/latest');
+    const rel = r.ok ? await r.json() : {};
+    // The newest version: the latest release, or a newer tag if its release is still being built.
+    let tag = rel.tag_name || '';
+    try { const t = await gh('tags?per_page=20'); if (t.ok) for (const x of await t.json()) if (/^v\d+\.\d+\.\d+$/.test(x.name) && (!tag || newer(x.name, tag))) tag = x.name; } catch (_) {}
+    if (tag && (newer(tag, shown) || tag === shown)) pill.textContent = `${tag} is out · an Apoji Instruments project`;
     if (!r.ok) return;
-    const rel = await r.json();
-    if (rel.tag_name) document.getElementById('vertext').textContent = `${rel.tag_name} is out · an Apoji Instruments project`;
     const assets = rel.assets || [], find = (rx) => assets.find((a) => rx.test(a.name));
     const ua = navigator.userAgent, plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
     const mac = /Mac/i.test(plat) || /Mac OS X/.test(ua), win = /Win/i.test(plat), linux = /Linux/i.test(plat) && !/Android/i.test(ua);

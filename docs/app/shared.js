@@ -41,12 +41,12 @@
   }
   function kindLabel(k) { return { task: 'working', custom: 'custom', default: 'default', none: '—' }[k] || k; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-  // Branding: Orrery is an Apoji Instruments project, built by Apoji Delegraphics, part of Apoji Group.
-  const BRAND = { group: 'Apoji Group', branch: 'Apoji Instruments', maker: 'Apoji Delegraphics', year: 2026 };
-  const BRAND_LINE = 'An Apoji Instruments project · Made by Apoji Delegraphics · © 2026 Apoji Group';
+  // Branding: Orrery is an Apoji Instruments project, built by Apoji Delegraphics, designed by Apoji Studios, part of Apoji Group.
+  const BRAND = { group: 'Apoji Group', branch: 'Apoji Instruments', maker: 'Apoji Delegraphics', design: 'Apoji Studios', year: 2026 };
+  const BRAND_LINE = 'An Apoji Instruments project · Made by Apoji Delegraphics · Designed by Apoji Studios · © 2026 Apoji Group';
   const BRAND_HTML = '<div class="brand"><div class="b-mark"><span>APOJI</span> <b>INSTRUMENTS</b></div>'
     + '<p>Orrery is an <b>Apoji Instruments</b> project: a tool that sits on top of something that already exists (Hermes) and makes it easier to see and steer.</p>'
-    + '<p>Designed and built by <b>Apoji Delegraphics</b>. Both are part of <b>Apoji Group</b>.</p>'
+    + '<p>Built by <b>Apoji Delegraphics</b> and designed by <b>Apoji Studios</b>, all part of <b>Apoji Group</b>.</p>'
     + '<p class="legal">© 2026 Apoji Group. Orrery is open source under the MIT License. Hermes Agent is made by Nous Research. Orrery isn\u2019t affiliated with Nous Research, Discord or the other platforms it connects to.</p></div>';
   const api = { BRAND, BRAND_LINE, BRAND_HTML, PALETTE, SHORT, WHERE, DEFAULT_RINGS, colors, ringFor, ringOrder, ringRadius, ringSpeed, ease, leftLabel, kindLabel, esc };
   if (typeof module !== 'undefined') module.exports = api; else root.OrreryShared = api;

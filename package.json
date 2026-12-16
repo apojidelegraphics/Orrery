@@ -1,7 +1,7 @@
 {
   "name": "orrery-desktop",
   "productName": "Orrery",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Orrery desktop app: every Hermes agent, in orbit. An Apoji Instruments project by Apoji Delegraphics.",
   "author": "Apoji Delegraphics",
   "license": "MIT",

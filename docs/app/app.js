@@ -49,7 +49,6 @@ async function loadView(v) {
     if (v === 'agents' && window.OrrerySetup && !window.OrrerySetup.isOpen() && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#agents'))) await window.OrrerySetup.load();
     if (v === 'phone' && !state.sharing) { state.phone = await call('/api/phone').catch(() => null); renderPhone(); }
     if (v === 'activity') { state.activity = await call('/api/activity?limit=120'); renderActivity(); }
-    if (v === 'personas' && !state.editing && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#personas'))) { state.personas = await call('/api/personas'); renderPersonas(); }
     if (v === 'usage') { state.usage = await call('/api/usage'); renderUsage(); call('/api/limits').then((l) => { state.limits = l; renderLimits(); renderSystemLimits(); }).catch(() => {}); }
     if (v === 'logs' && ($('log-live').checked || !$('logs').textContent)) await loadLogs();
     if (v === 'settings' && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#settings'))) {
@@ -375,16 +374,8 @@ function renderStatuses() {
     <td><button class="mini-b" data-agent="${S.esc(a.name)}">${a.defaults.length} lines · every ${a.rotate_minutes}m</button></td></tr>`).join('');
 }
 
-// ---------- personas ----------
-function renderPersonas() {
-  const P = state.personas || [];
-  $('n-personas').textContent = '';
-  $('personas').innerHTML = P.map((p) => { const i = state.agents.findIndex((a) => a.name === p.name); return `<div class="pcard glass">
-    <div class="h"><span class="ball" style="${ballStyle(Math.max(0, i))}"></span><div style="flex:1;min-width:0"><h3>${S.esc(p.title)}</h3><input class="role" data-role="${S.esc(p.name)}" data-saved="${S.esc(p.role)}" value="${S.esc(p.role)}" placeholder="Add a role (e.g. orchestrator)" maxlength="40"><span class="role-note"></span></div></div>
-    <div class="meta">${p.model ? `<span class="tag">${S.esc(p.model)}</span>` : ''}${p.platforms.map((x) => `<span class="tag">${S.esc(x)}</span>`).join('')}</div>
-    <pre class="soul">${S.esc(p.soul ? p.soul.slice(0, 900) : 'No SOUL.md yet. Hermes uses its default personality.')}</pre>
-    <div class="btns" style="margin-top:2px"><button class="b b2" data-soul="${S.esc(p.name)}">${p.has_soul ? 'Edit persona' : 'Write a persona'}</button></div></div>`; }).join('') || '<div class="empty">No agents found.</div>';
-}
+// ---------- personas (shown on the Agents page) ----------
+function renderPersonas() { if (window.OrrerySetup) window.OrrerySetup.load(); }
 async function editSoul(name) {
   const p = (state.personas || []).find((x) => x.name === name); if (!p) return;
   state.editing = true;
@@ -403,10 +394,14 @@ function resetsIn(iso) {
   return 'Resets in ' + (d ? `${d}d ${h}h` : h ? `${h}h` : `${Math.max(1, m)}m`);
 }
 function limitColor(p) { return p >= 85 ? 'var(--red)' : p >= 60 ? 'var(--brass)' : 'var(--green)'; }
+function limitWord(label) {
+  const l = String(label || '').toLowerCase();
+  return /today|day/.test(l) ? 'daily limit' : /week/.test(l) ? 'weekly limit' : /month/.test(l) ? 'monthly limit' : /5h/.test(l) ? '5-hour limit' : (l || 'plan');
+}
 function renderSystemLimits() {
   const el = $('st-plan'), L = state.limits; if (!el || !L || !L.ok) return;
   const t = (L.windows || []).find((w) => /today|day|5h/i.test(w.label || '')) || (L.windows || [])[0];
-  if (t && t.used_percent != null) el.innerHTML = `<span style="color:${limitColor(t.used_percent)}">${Math.round(t.used_percent)}%</span> of ${S.esc((t.label || 'plan').toLowerCase())}`;
+  if (t && t.used_percent != null) el.innerHTML = `<span style="color:${limitColor(t.used_percent)}">${Math.round(t.used_percent)}%</span> of ${S.esc(limitWord(t.label))}`;
 }
 function renderLimits() {
   const box = $('limits'); if (!box) return; const L = state.limits;
@@ -569,7 +564,18 @@ function closePanel() { state.open = false; zoomTo(false); renderPanel(); }
 function current() { return state.agents.find((a) => a.name === state.sel); }
 async function saveDefaults(list) { const a = current(); await call('/api/defaults', { agent: a.name, defaults: list }); await refresh(); }
 function setRail(mini) { $('app').classList.toggle('mini', mini); store.set('orrery.rail', mini ? 'mini' : 'full'); }
-setRail(store.get('orrery.rail') === 'mini');
+// Small windows (but not phones): the sidebar stays slim and the collapse button goes away.
+// The green dot at the bottom opens the full sidebar over the page; clicking elsewhere closes it.
+function isSmall() { return innerWidth > 760 && (innerWidth < 1100 || innerHeight < 700); }
+function fitRail() {
+  const app = $('app'), small = isSmall();
+  app.classList.toggle('small', small);
+  $('side-foot').title = small ? 'Open the sidebar (⌘B)' : '';
+  if (small) { if (!app.classList.contains('peek')) app.classList.add('mini'); }
+  else { app.classList.remove('peek'); app.classList.toggle('mini', store.get('orrery.rail') === 'mini'); }
+}
+function peek(open) { const app = $('app'); app.classList.toggle('peek', open); app.classList.toggle('mini', !open); }
+fitRail(); addEventListener('resize', fitRail);
 
 document.addEventListener('change', (e) => {
   if (e.target.closest('#settings')) { clearTimeout(saveSettings.t); saveSettings.t = setTimeout(saveSettings, 250); }
@@ -594,6 +600,7 @@ function saveRole(el, now) {
 document.addEventListener('input', (e) => { const r = e.target.closest && e.target.closest('[data-role]'); if (r) saveRole(r, false); });
 document.addEventListener('click', async (e) => {
   const nav = e.target.closest('.nav[data-view]');
+  if (nav && $('app').classList.contains('peek')) peek(false);
   if (nav) {
     document.querySelectorAll('.nav').forEach((n) => n.classList.toggle('on', n === nav));
     state.view = nav.dataset.view;
@@ -602,6 +609,10 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (e.target.closest('#collapse')) return setRail(!$('app').classList.contains('mini'));
+  if ($('app').classList.contains('small')) {
+    if (e.target.closest('#side-foot') && !e.target.closest('#forget')) return peek(!$('app').classList.contains('peek'));
+    if ($('app').classList.contains('peek') && (!e.target.closest('.rail') || e.target.closest('.nav'))) peek(false);
+  }
   if (e.target.closest('#rp-close')) return closePanel();
   if (e.target.closest('#takeover') || e.target.closest('#takeover2')) return takeOver();
   if (e.target.closest('#save-settings')) return saveSettings();
@@ -694,7 +705,7 @@ $('rp-rotate').addEventListener('change', async (e) => {
   try { await call('/api/rotate', { agent: a.name, minutes: m }); toast(`${a.title}: defaults rotate every ${m} min`); await refresh(); } catch (err) { toast('Error: ' + err.message); }
 });
 addEventListener('keydown', (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') { e.preventDefault(); return setRail(!$('app').classList.contains('mini')); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') { e.preventDefault(); return isSmall() ? peek(!$('app').classList.contains('peek')) : setRail(!$('app').classList.contains('mini')); }
   if (e.key === 'Escape') { if (!$('modal').hidden) return; return closePanel(); }
   if (document.activeElement && /INPUT/.test(document.activeElement.tagName)) return;
   if (!state.agents.length || state.view !== 'system') return;
@@ -707,7 +718,7 @@ addEventListener('keydown', (e) => {
 let palItems = [], palSel = 0;
 function palSource() {
   const go = (v) => () => document.querySelector(`.nav[data-view="${v}"]`).click();
-  const pages = [['system', 'System'], ['agents', 'Agents: set up or add an agent'], ['statuses', 'Statuses'], ['activity', 'Activity'], ['handoffs', 'Handoffs'], ['routines', 'Routines'], ['personas', 'Personas'], ['usage', 'Usage & plan limits'], ['logs', 'Logs'], ['health', 'Health'], ['phone', 'Phone (use Orrery on your phone)'], ['settings', 'Settings']]
+  const pages = [['system', 'System'], ['agents', 'Agents & personas'], ['statuses', 'Statuses'], ['activity', 'Activity'], ['handoffs', 'Handoffs'], ['routines', 'Routines'], ['usage', 'Usage & plan limits'], ['logs', 'Logs'], ['health', 'Health'], ['phone', 'Phone (use Orrery on your phone)'], ['settings', 'Settings']]
     .map(([v, t]) => ({ k: 'Page', t, run: go(v) }));
   const agents = state.agents.map((a) => ({ k: 'Agent', t: `${a.title} — set status`, d: a.status.text, run: () => { document.querySelector('.nav[data-view="system"]').click(); select(a.name); setTimeout(() => $('rp-text').focus(), 350); } }));
   const acts = [

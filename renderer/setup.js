@@ -19,13 +19,14 @@
   // ---------------------------------------------------------------- page
   async function load() {
     try {
-      const [r, plats] = await Promise.all([call('/api/setup/agents'), ST.plats ? Promise.resolve(ST.plats) : call('/api/platforms')]);
+      const [r, plats, pers] = await Promise.all([call('/api/setup/agents'), ST.plats ? Promise.resolve(ST.plats) : call('/api/platforms'), call('/api/personas').catch(() => [])]);
+      ST.personas = pers; state.personas = pers;                    // Personas live on this page now
       ST.found = r.agents; ST.rings = r.rings; ST.local = r.local !== false && !(state.coreInfo && state.coreInfo.web && state.coreInfo.core !== 'demo'); ST.plats = plats;
       render();
     } catch (e) { $('agents').innerHTML = `<div class="empty">Couldn’t load your agents (${S.esc(e.message)}).</div>`; }
   }
   function ringName(id) { const r = (ST.rings || []).find((x) => x.id === id); return r ? r.name : 'Auto'; }
-  const CHECKS = [['platform', 'Talks on a platform'], ['role', 'Has a role'], ['soul', 'Has a persona'], ['statuses', 'Default statuses'], ['orbit', 'Spot in the orbit'], ['plugin', 'Orrery plugin installed']];
+  const CHECKS = [['platform', 'Talks on a platform'], ['role', 'Has a role'], ['soul', 'Has a persona'], ['statuses', 'Default statuses'], ['orbit', 'In orbit'], ['plugin', 'Orrery plugin installed']];
 
   function render() {
     const F = ST.found || [];
@@ -38,15 +39,18 @@
         <div class="nc-txt"><h3>Add a new agent</h3><p>Orrery makes the Hermes profile, connects it to Discord or any of the ${(ST.plats || []).length || 'many'} platforms Hermes supports, gives it statuses, and puts it in orbit.</p>
         <button class="b b1" id="wz-new"${off ? ' disabled' : ''}>+ New agent</button>${off ? '<div class="sub2" style="margin-top:8px">Adding agents and saving bot tokens works in the Orrery app on your computer, not on the phone.</div>' : ''}</div>
       </div>
-      <div class="lh" style="margin:22px 4px 10px">Found in Hermes · ${F.length}</div>
+      <div class="lh" style="margin:22px 4px 10px">Your agents · ${F.length}${F.length ? ' · roles save as you type, click a persona to edit it' : ''}</div>
       <div class="foundgrid">${F.map((a) => {
         const i = state.agents.findIndex((x) => x.name === a.name), pct = Math.round(a.done / a.total * 100);
+        const p = (ST.personas || []).find((x) => x.name === a.name) || {}, soul = String(p.soul || '').split('\n').slice(0, 9).join('\n');
         return `<div class="fcard glass">
-          <div class="h"><span class="ball" style="${ballStyle(Math.max(0, i))}"></span><div style="min-width:0;flex:1"><h3>${S.esc(a.title)}</h3><div class="sub2">${S.esc(a.role || 'No role yet')} · ${S.esc(ringName(a.ring))} ring</div></div>
+          <div class="h"><span class="ball" style="${ballStyle(Math.max(0, i))}"></span><div style="min-width:0;flex:1"><h3>${S.esc(a.title)}</h3>
+            <input class="role" data-role="${S.esc(a.name)}" data-saved="${S.esc(a.role)}" value="${S.esc(a.role)}" placeholder="Add a role (e.g. orchestrator)" maxlength="40"><span class="role-note"></span></div>
             <div class="prog" title="${a.done} of ${a.total} set up"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" class="bg"/><circle cx="18" cy="18" r="15" class="fg" style="stroke-dasharray:${pct * .9425} 94.25"/></svg><span>${a.done}/${a.total}</span></div></div>
-          <div class="meta">${a.platforms.length ? a.platforms.map((p) => `<span class="tag${p.configured ? ' ok' : ' pa'}">${p.configured ? '✓' : '!'} ${S.esc(p.label)}</span>`).join('') : '<span class="tag pa">No platform</span>'}</div>
-          <ul class="checks2">${CHECKS.map(([k, t]) => `<li class="${a.checks[k] ? 'ok' : ''}">${a.checks[k] ? '✓' : '○'} ${t}</li>`).join('')}</ul>
-          <div class="btns" style="justify-content:flex-start"><button class="b ${a.done < a.total ? 'b1' : 'b2'} sm" data-wz-edit="${S.esc(a.name)}"${off ? ' disabled' : ''}>${a.done < a.total ? 'Finish setting up' : 'Edit setup'}</button></div>
+          <div class="meta">${p.model ? `<span class="tag">${S.esc(p.model)}</span>` : ''}${a.platforms.length ? a.platforms.map((x) => `<span class="tag${x.configured ? ' ok' : ' pa'}">${x.configured ? '✓' : '!'} ${S.esc(x.label)}</span>`).join('') : '<span class="tag pa">No platform</span>'}<span class="ring-l">◎ ${S.esc(ringName(a.ring))} ring</span></div>
+          <pre class="soul" data-soul="${S.esc(a.name)}" title="Edit ${S.esc(a.title)}\u2019s persona">${S.esc(soul || 'No SOUL.md yet. Click to write one.')}</pre>
+          ${a.done < a.total ? `<ul class="checks2">${CHECKS.map(([k, t]) => `<li class="${a.checks[k] ? 'ok' : ''}">${a.checks[k] ? '✓' : '○'} ${t}</li>`).join('')}</ul>` : ''}
+          <div class="btns" style="justify-content:flex-start"><button class="b b2 sm" data-soul="${S.esc(a.name)}">Edit persona</button><button class="b ${a.done < a.total ? 'b1' : 'b2'} sm" data-wz-edit="${S.esc(a.name)}"${off ? ' disabled' : ''}>${a.done < a.total ? 'Finish setting up' : 'Edit setup'}</button></div>
         </div>`; }).join('') || '<div class="empty">Hermes has no agents yet. Add your first one above.</div>'}</div>
       <div class="sub2" style="margin:16px 4px">${S.esc(S.BRAND_LINE)}</div>`;
   }

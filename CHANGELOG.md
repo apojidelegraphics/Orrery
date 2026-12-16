@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.1 — 2026-12-15
+- **Agents and Personas are one page.** Each agent's card shows:
+  - its role, which you can edit right there and which saves as you type
+  - its model and platforms
+  - a preview of its persona: click it (or press Edit persona) to edit the SOUL.md
+  - its setup
+  
+  The page has a new feather icon in the sidebar.
+- **Fixed:** agents on an **Auto** ring showed as not fully set up. Auto now counts as being in orbit.
+- **Small windows:** the sidebar stays slim and nothing gets cut off. The collapse button goes away, and the green dot at the bottom opens the full sidebar over the page (so does ⌘B). Very short windows scroll the sidebar instead of clipping it.
+- The token sparkline sits next to its label instead of across the numbers, and the plan line reads "26% of daily limit".
+- The little planet on "Add a new agent" now follows its ring.
+- **Website:** the version pill is stamped with the app's version on every build. It also checks GitHub for the newest release, or for a newer tag while that release is still building.
+- **Credits:** designed by Apoji Studios, alongside Apoji Instruments, Apoji Delegraphics and Apoji Group.
+
 ## 0.7.0 — 2026-12-13
 - **New Agents page.** *Found in Hermes* lists every agent with what's set up and what's missing: platform, role, persona, default statuses, orbit spot and the Orrery plugin. **New agent** walks you through five steps:
   - Who it is: name, role, persona, and optionally copying the model from another agent.

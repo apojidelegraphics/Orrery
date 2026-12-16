@@ -76,5 +76,12 @@ t('the setup screen never keeps tokens after saving, and the phone can\'t add ag
   const api = fs.readFileSync(path.join(root, 'src/orrery/api.py'), 'utf8');
   assert.ok(/Tailscale-User-Login/.test(api) && /403/.test(api));
 });
+t('0.7.1: Agents and Personas are one page, Apoji Studios credited, small windows keep the sidebar reachable', () => {
+  const html = fs.readFileSync(path.join(root, 'renderer/index.html'), 'utf8');
+  assert.ok(!/data-view="personas"/.test(html) && !/id="view-personas"/.test(html) && /data-view="agents"/.test(html));
+  assert.ok(/Designed by Apoji Studios/.test(S.BRAND_LINE));
+  const js = fs.readFileSync(path.join(root, 'renderer/app.js'), 'utf8');
+  assert.ok(/function isSmall\(\)/.test(js) && /#side-foot/.test(js));
+});
 t('escaping', () => assert.equal(S.esc('<b>"x"</b>'), '&lt;b&gt;&quot;x&quot;&lt;/b&gt;'));
 console.log(`\n${n} app checks passed`);

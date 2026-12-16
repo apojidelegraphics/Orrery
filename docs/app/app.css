@@ -275,3 +275,37 @@ details.more{grid-column:1/-1}details.more summary{cursor:pointer;color:var(--mu
 .rsel .sel[data-ring]{width:170px}.rsel .sel[data-pos]{width:72px}
 .mini-b:disabled{opacity:.35;cursor:default}
 .chip2.on{color:#1a1408;border-color:transparent;background:linear-gradient(180deg,var(--gold),var(--brass));font-weight:600}
+
+/* ---------- 0.7.1: sidebar never clips; on small windows the green dot opens it ---------- */
+.rail{overflow-y:auto;overflow-x:hidden;scrollbar-width:none}.rail::-webkit-scrollbar{display:none}
+.app>main{grid-column:2}
+@media (min-width:761px){
+  .app.small{--rail:68px}
+  .app.small .collapse{display:none}
+  .app.small .side-foot{cursor:pointer;border-radius:10px}.app.small .side-foot:hover .pulse{box-shadow:0 0 0 4px rgba(127,224,194,.18)}
+  .app.small .side-foot .pulse{width:12px;height:12px}
+  .app.small.peek .rail{position:fixed;top:0;left:0;bottom:0;width:220px;z-index:16;background:rgba(12,16,27,.97);box-shadow:30px 0 60px rgba(0,0,0,.45)}
+  .app.small.peek .side-foot .pulse{width:8px;height:8px}
+}
+@media (max-height:560px) and (min-width:761px){.rail{padding-top:30px}.logo{margin-bottom:12px}.nav{padding:7px 12px}.credit{display:none}}
+
+/* ---------- 0.7.1: token sparkline sits beside the label, not over the numbers ---------- */
+.spark{top:12px;bottom:auto;right:14px;width:40%;height:22px}
+
+/* ---------- 0.7.1: the little planet on "Add a new agent" follows its ring ---------- */
+.nc-art .pl{left:50%;top:50%;margin:-8px;animation:ncx 8s ease-in-out infinite alternate,ncy 8s ease-in-out -4s infinite alternate,ncz 16s steps(1) infinite}
+@keyframes ncx{from{transform:translateX(-54px)}to{transform:translateX(54px)}}
+@keyframes ncy{from{translate:0 -25px}to{translate:0 25px}}
+@keyframes ncz{0%{z-index:3;scale:1.08}50%{z-index:0;scale:.82}}
+.nc-art .sun{z-index:1}.nc-art .ring{z-index:0}
+
+/* ---------- 0.7.1: Agents & personas on one card ---------- */
+.fcard .role{background:transparent;border:0;border-bottom:1px dashed var(--line2);color:var(--gold);font:13px Inter;padding:2px 0;outline:none;width:100%}
+.fcard .role-note{font-size:11px;color:var(--dim);display:block;height:14px;margin-top:2px}
+.fcard .soul{max-height:120px;cursor:pointer}.fcard .soul:hover{border-color:var(--line2)}
+.fcard .soul::after{content:"";position:absolute;left:0;right:0;bottom:0;height:34px;background:linear-gradient(transparent,rgba(9,12,20,.95))}
+.fcard .ring-l{font-size:12px;color:var(--mute)}
+@media (min-width:761px){.app.small .side-foot{position:sticky;bottom:0;z-index:2;background:linear-gradient(transparent,rgba(9,12,20,.96) 30%);margin-bottom:-14px;padding-bottom:16px}}
+@media (min-width:761px){.app.small .side-foot{background:rgba(11,15,25,.98);border-top:1px solid var(--line);margin-bottom:-14px}}
+.stat{container-type:inline-size}
+@container (max-width:190px){.spark{display:none}}

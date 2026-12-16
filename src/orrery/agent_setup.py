@@ -48,7 +48,7 @@ def found() -> List[dict]:
             "role": bool(roles.get(a.name)),
             "soul": (a.home / "SOUL.md").exists(),
             "statuses": bool(defs),
-            "orbit": rid is not None,
+            "orbit": True,                 # Auto (Orrery picks the ring) counts as being in orbit
             "plugin": (a.home / "plugins" / PLUGIN_NAME).is_dir() or a.is_default,
         }
         out.append({"name": a.name, "title": a.title, "role": roles.get(a.name, ""), "platforms": plats,
