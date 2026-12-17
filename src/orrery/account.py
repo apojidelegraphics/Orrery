@@ -216,3 +216,75 @@ def set_phone_signin(on: bool, url: Optional[str], key: Optional[str]) -> dict:
     if on and not (url and key):
         raise AccountError("Share Orrery with your phone first (Phone page), then turn this on")
     return push(phone={"url": url, "key": key} if on else None, keep_phone=False)
+
+
+# ------------------------------------------------------------------ your Nexus usage (read-only)
+_USE: dict = {"at": 0.0, "value": None}
+
+
+def nexus_usage(refresh: bool = False, days: int = 30) -> dict:
+    """What you've used in Nexus '28, read with your own sign-in (row level security shows only your rows).
+
+    Messages by model, Test Run (main / extra / searches a day), voice typing, Axiom minutes, which apps you
+    used on which days, and the totals the desktop app keeps (chats, streak, points)."""
+    if not refresh and _USE["value"] is not None and time.time() - _USE["at"] < 300:
+        return _USE["value"]
+    acc = read_json(_path(), default=None)
+    tok = _token()
+    if not acc or not tok:
+        return {"signed_in": False}
+    uid = acc.get("user_id")
+    since = time.strftime("%Y-%m-%d", time.localtime(time.time() - (days - 1) * 86400))
+
+    def get(path):
+        try:
+            return _http("GET", path, token=tok) or []
+        except AccountError:
+            return []
+    chat = get(f"/rest/v1/chat_usage?user_id=eq.{uid}&select=assistant_name,count,updated_at")
+    tryu = get(f"/rest/v1/try_usage?user_id=eq.{uid}&day=gte.{since}&select=day,main,extra,searches")
+    stt = get(f"/rest/v1/stt_usage?user_id=eq.{uid}&day=gte.{since}&select=day,calls,seconds")
+    apex = get(f"/rest/v1/apex_usage?user_id=eq.{uid}&created_at=gte.{since}&select=seconds,model,created_at&limit=2000")
+    act = get(f"/rest/v1/app_activity?user_id=eq.{uid}&day=gte.{since}&select=day,source,version,pings")
+    stats = get(f"/rest/v1/user_stats?user_id=eq.{uid}&select=device,data,updated_at")
+
+    day_list = [time.strftime("%Y-%m-%d", time.localtime(time.time() - (days - 1 - i) * 86400)) for i in range(days)]
+    blank = lambda: {d: 0 for d in day_list}  # noqa: E731
+    msgs, voice, axiom = blank(), blank(), blank()
+    for r in tryu:
+        if r.get("day") in msgs:
+            msgs[r["day"]] += int(r.get("main") or 0) + int(r.get("extra") or 0)
+    for r in stt:
+        if r.get("day") in voice:
+            voice[r["day"]] += int(r.get("seconds") or 0)
+    for r in apex:
+        d = str(r.get("created_at") or "")[:10]
+        if d in axiom:
+            axiom[d] += int(r.get("seconds") or 0)
+    apps: dict = {}
+    for r in act:
+        src = r.get("source") or "app"
+        a = apps.setdefault(src, {"source": src, "days": 0, "pings": 0, "version": r.get("version"), "last": None})
+        a["days"] += 1
+        a["pings"] += int(r.get("pings") or 0)
+        if not a["last"] or r.get("day", "") > a["last"]:
+            a["last"], a["version"] = r.get("day"), r.get("version")
+    active = sorted({r.get("day") for r in act if r.get("day")})
+    tot = {"chats": 0, "typed": 0, "voice": 0, "points": 0, "streak": 0, "best_streak": 0}
+    for r in stats:
+        d = r.get("data") or {}
+        for k, src in (("chats", "chats"), ("typed", "typed"), ("voice", "voice"), ("points", "points")):
+            tot[k] += int(d.get(src) or 0)
+        tot["streak"] = max(tot["streak"], int(d.get("streak") or 0))
+        tot["best_streak"] = max(tot["best_streak"], int(d.get("bestStreak") or 0))
+    today, week = day_list[-1], set(day_list[-7:])
+    out = {"signed_in": True, "days": days,
+           "today": {"messages": msgs[today], "voice_s": voice[today], "axiom_s": axiom[today], "active": today in active},
+           "week": {"messages": sum(msgs[d] for d in week), "voice_s": sum(voice[d] for d in week),
+                    "axiom_s": sum(axiom[d] for d in week), "active_days": sum(1 for d in active if d in week)},
+           "daily": [{"date": d, "messages": msgs[d], "voice_s": voice[d], "axiom_s": axiom[d], "active": d in active} for d in day_list],
+           "models": sorted([{"name": r.get("assistant_name") or "?", "count": int(r.get("count") or 0)} for r in chat], key=lambda x: -x["count"]),
+           "apps": sorted(apps.values(), key=lambda x: -x["days"]), "totals": tot, "devices": len(stats),
+           "at": time.time()}
+    _USE.update(at=time.time(), value=out)
+    return out

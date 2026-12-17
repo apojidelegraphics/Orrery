@@ -48,9 +48,9 @@ async function loadView(v) {
     if (v === 'statuses') renderStatuses();
     if (v === 'chat' && window.OrreryMore && !(document.activeElement && document.activeElement.id === 'chat-in') && !window.OrreryMore.M.chat.busy && !window.OrreryMore.M.chat.data) await window.OrreryMore.chat();
     if (v === 'agents' && window.OrrerySetup && !window.OrrerySetup.isOpen() && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#agents'))) await window.OrrerySetup.load();
-    if (v === 'phone' && !state.sharing) { state.phone = await call('/api/phone').catch(() => null); renderPhone(); }
+    if (v === 'phone' && !state.sharing && !(document.activeElement && document.activeElement.id === 'ph-addr')) { state.phone = await call('/api/phone').catch(() => null); renderPhone(); pollPhone(); }
     if (v === 'activity') { state.activity = await call('/api/activity?limit=120'); renderActivity(); }
-    if (v === 'usage') { state.usage = await call('/api/usage'); renderUsage(); if (window.OrreryMore) window.OrreryMore.costs(); call('/api/limits').then((l) => { state.limits = l; renderLimits(); renderSystemLimits(); }).catch(() => {}); }
+    if (v === 'usage') { state.usage = await call('/api/usage'); renderUsage(); if (window.OrreryMore) { window.OrreryMore.costs(); window.OrreryMore.nexusUse(); } call('/api/limits').then((l) => { state.limits = l; renderLimits(); renderSystemLimits(); }).catch(() => {}); }
     if (v === 'logs' && ($('log-live').checked || !$('logs').textContent)) await loadLogs();
     if (v === 'settings' && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#settings'))) {
       state.settings = await call('/api/settings'); renderSettings();
@@ -500,6 +500,11 @@ async function saveSettings(over) {
   try { state.settings = await call('/api/settings', body); toast('Saved'); if (over) renderSettings(); refresh(); } catch (e) { toast('Error: ' + e.message); }
 }
 
+// while Tailscale is being asked in the background, look again every 2 s (up to 30 s)
+function pollPhone(n = 0) {
+  if (!state.phone || !state.phone.checking || n > 15) return;
+  setTimeout(async () => { if (state.view !== 'phone') return; state.phone = await call('/api/phone').catch(() => state.phone); renderPhone(); pollPhone(n + 1); }, 2000);
+}
 function renderPhone() {
   const ph = state.phone, box = $('phone');
   if (state.coreInfo.web) { box.innerHTML = '<p>You are already on the phone app.</p>'; return; }
@@ -515,13 +520,22 @@ function renderPhone() {
   const keyShown = state.showKey ? S.esc(ph.token) : S.esc(String(ph.token || '').replace(/[^-]/g, '•'));
   box.innerHTML = `<div class="phone-grid"><div>
     ${step(1, ph.daemon_api, 'Orrery is running in the background', ph.daemon_api ? 'Your phone talks to Orrery’s background service on this computer.' : 'Not yet. <button class="b b1 sm" id="takeover3">Turn it on</button>')}
-    ${step(2, !!ph.url, 'Tailscale on this computer and your phone', ph.url ? `Signed in as this computer: <code>${S.esc(host)}</code>` : (ph.tailscale && ph.tailscale.backend && ph.tailscale.backend !== 'Running' ? `<span class="pa">Tailscale is installed but ${S.esc(ph.tailscale.backend === 'Stopped' ? 'turned off' : ph.tailscale.backend === 'NeedsLogin' ? 'not signed in' : 'not connected (' + ph.tailscale.backend + ')')}. Open the Tailscale app and connect.</span> <button class="b b2 sm" id="ph-recheck">Check again</button>` : '') || 'Install <b>Tailscale</b> (free) on this computer and on your phone, and sign in to the same account on both. Then come back here. <button class="b b2 sm" id="ph-get">Get Tailscale</button> <button class="b b2 sm" id="ph-recheck">Check again</button>')}
+    ${step(2, !!ph.url, 'Tailscale on this computer and your phone', ph.url ? `This computer’s address: <code>${S.esc(host)}</code>${ph.manual_url ? ' <span class="sub2">(typed in)</span> <button class="mini-b" id="ph-addr-clear">Forget</button>' : ''}`
+      : ph.checking ? '<span class="sub2">Asking Tailscale… this can take a few seconds.</span>'
+      : ph.tailscale && ph.tailscale.backend && ph.tailscale.backend !== 'Running' ? `<span class="pa">Tailscale is installed but ${S.esc(ph.tailscale.backend === 'Stopped' ? 'turned off' : ph.tailscale.backend === 'NeedsLogin' ? 'not signed in' : 'not connected (' + ph.tailscale.backend + ')')}. Open the Tailscale app and connect.</span> <button class="b b2 sm" id="ph-recheck">Check again</button>`
+      : ph.tailscale && ph.tailscale.installed ? `<span class="pa">Tailscale is installed, but it didn’t tell Orrery this computer’s address${ph.tailscale.error ? ' (' + S.esc(ph.tailscale.error) + ')' : ''}.</span> Open the Tailscale app and make sure it says Connected, then <button class="b b2 sm" id="ph-recheck">Check again</button>
+        <div class="pb" style="margin-top:8px">Or type the address yourself. In the Tailscale menu-bar icon, click this computer’s name to copy it (it ends in <b>.ts.net</b>).</div>
+        <div class="inrow" style="margin-top:6px"><input class="input small" id="ph-addr" placeholder="my-mac.tail1234.ts.net" style="flex:1"><button class="b b1 sm" id="ph-addr-save">Use this address</button></div>`
+      : 'Install <b>Tailscale</b> (free) on this computer and on your phone, and sign in to the same account on both. Then come back here. <button class="b b2 sm" id="ph-get">Get Tailscale</button> <button class="b b2 sm" id="ph-recheck">Check again</button>')}
     ${step(3, ph.serving, 'Share Orrery with your phone', ph.serving ? 'Shared, only with devices signed in to your Tailscale.' : (ph.url ? '<button class="b b1 sm" id="phone-share">Share with my phone</button>' : 'Do step 2 first.') + (state.shareMsg ? `<div class="pa" style="margin-top:8px">${state.shareMsg}</div>` : ''))}
     ${step(4, false, 'Connect your phone (just once)', qr ? 'Point your phone’s camera at the code and open the link. Then tap Share → <b>Add to Home Screen</b> so it opens like an app and stays connected.' : 'The code appears here once steps 1–3 are done.')}
     ${ph.url ? `<div class="typebox"><div class="pt">Or type these on your phone</div>
       <div class="cx-l">Address</div><div class="keybox"><code>${S.esc(host)}</code><button class="mini-b" data-copy="${S.esc(host)}">Copy</button></div>
       <div class="cx-l">Key</div><div class="keybox"><code>${keyShown}</code><button class="mini-b" id="key-show">${state.showKey ? 'Hide' : 'Show'}</button><button class="mini-b" data-copy="${S.esc(ph.token)}">Copy</button></div>
       ${String(ph.token || '').length > 30 ? '<div class="sub2" style="margin-top:6px">This key is long. “New key” below makes a shorter one that’s easier to type.</div>' : ''}</div>` : ''}
+    <div class="typebox"><div class="pt">iPhone widget</div>
+      <div class="pb">Lets a Claude widget on your iPhone show who’s working, the next routines, today’s cost and health problems. It’s read-only and needs no key: no messages, personas, settings or logs, and only devices on your Tailscale can reach it.${ph.url ? ` Address: <code>${S.esc(ph.url)}/api/widget</code>` : ''}</div>
+      <label class="chk" style="margin-top:8px"><input type="checkbox" id="ph-widget"${ph.widget ? ' checked' : ''}> Share a summary with my iPhone widget</label></div>
     <div class="typebox"><div class="pt">Disconnect</div>
       <div class="pb">Stop sharing turns the phone connection off until you press Share again. A new key signs out every phone that's connected now; they reconnect by scanning the new code.</div>
       <div class="btns" style="justify-content:flex-start"><button class="b b2 sm" id="phone-stop"${ph.serving ? '' : ' disabled'}>Stop sharing</button><button class="b b2 sm" id="phone-newkey">New key (sign out all phones)</button></div></div>
@@ -637,7 +651,7 @@ document.addEventListener('click', async (e) => {
   if (rm) { const f = orbitFromForm(), [k, d] = rm.dataset.ringmove.split(':').map(Number), j = k + d; if (j < 0 || j >= f.rings.length) return; [f.rings[k], f.rings[j]] = [f.rings[j], f.rings[k]]; return saveSettings(f); }
   if (e.target.closest('#phone-share')) {
     state.sharing = true; state.shareMsg = ''; toast('Asking Tailscale…');
-    try { const r = await call('/api/phone/share', {}); if (r.ok) { state.phone = r; toast('Shared with your phone'); } else { state.shareMsg = S.esc(r.error) + (r.enable_url ? ` <button class="b b2 sm" data-open="${S.esc(r.enable_url)}">Open Tailscale settings</button>` : ''); } } catch (err) { state.shareMsg = S.esc(err.message); }
+    try { const r = await call('/api/phone/share', {}); if (r.ok) { state.phone = r; toast('Shared with your phone'); } else { state.shareMsg = S.esc(r.error) + (r.enable_url ? ` <button class="b b2 sm" data-open="${S.esc(r.enable_url)}">Open Tailscale settings</button>` : '') + (r.command ? `<div class="keybox"><code>${S.esc(r.command)}</code><button class="mini-b" data-copy="${S.esc(r.command)}">Copy</button></div>` : ''); } } catch (err) { state.shareMsg = S.esc(err.message); }
     state.sharing = false; renderPhone(); return;
   }
   const op = e.target.closest('[data-open]'); if (op) { window.orrery.open(op.dataset.open); return; }
@@ -654,7 +668,9 @@ document.addEventListener('click', async (e) => {
     renderPhone(); return;
   }
   if (e.target.closest('#ph-get')) { window.orrery.open('https://tailscale.com/download'); return; }
-  if (e.target.closest('#ph-recheck')) { state.phone = await call('/api/phone').catch(() => null); renderPhone(); return; }
+  if (e.target.closest('#ph-recheck')) { state.phone = null; renderPhone(); state.phone = await call('/api/phone?refresh=1').catch(() => null); renderPhone(); pollPhone(); return; }
+  if (e.target.closest('#ph-addr-save')) { try { state.phone = await call('/api/phone/address', { url: $('ph-addr').value }); toast('Saved'); } catch (err) { toast(err.message); } renderPhone(); return; }
+  if (e.target.closest('#ph-addr-clear')) { try { state.phone = await call('/api/phone/address', { url: '' }); } catch (err) { toast(err.message); } renderPhone(); return; }
   if (e.target.closest('#takeover3')) return takeOver();
   const rtb = e.target.closest('[data-rt]');
   if (rtb) {

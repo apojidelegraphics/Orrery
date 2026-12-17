@@ -501,6 +501,24 @@ def cmd_chat(args):
         con.print(f"[#6f7690]{m['tokens']:,} tokens · {m.get('seconds', 0)}s[/]")
 
 
+def cmd_nexus(args):
+    from .account import nexus_usage
+    u = nexus_usage(refresh=True)
+    if not u.get("signed_in"):
+        print("Not signed in. Sign in with your Nexus account in Orrery → Settings first.")
+        return 1
+    m = lambda s: f"{round(s / 60)} min"  # noqa: E731
+    print(f"Nexus usage — today: {u['today']['messages']} messages, voice {m(u['today']['voice_s'])}, Axiom {m(u['today']['axiom_s'])}")
+    print(f"Last 7 days: {u['week']['messages']} messages, voice {m(u['week']['voice_s'])}, Axiom {m(u['week']['axiom_s'])}, active {u['week']['active_days']} of 7 days")
+    t = u["totals"]
+    print(f"All time: {t['chats']} chats, {t['points']} points, streak {t['streak']} (best {t['best_streak']})")
+    for x in u["models"]:
+        print(f"  {x['name']:<24} {x['count']}")
+    for a in u["apps"]:
+        print(f"  {a['source']:<10} {a['days']} days in {u['days']}, last {a['last']} (v{a['version']})")
+    return 0
+
+
 def cmd_costs(args):
     from .usage import costs
     c = costs(args.days)
@@ -552,6 +570,8 @@ def main(argv=None):
     sub.add_parser("platforms", help="every chat platform Hermes supports, and what each needs").set_defaults(fn=cmd_platforms)
     s = sub.add_parser("chat", help='message an agent: orrery chat NAME "hello"')
     s.add_argument("agent"); s.add_argument("message", nargs="+"); s.set_defaults(fn=cmd_chat)
+    s = sub.add_parser("nexus", help="your Nexus '28 usage (needs Nexus sign-in)")
+    s.set_defaults(fn=cmd_nexus)
     s = sub.add_parser("costs", help="tokens and cost by routine (and agent)")
     s.add_argument("--days", type=int, default=7); s.set_defaults(fn=cmd_costs)
     sub.add_parser("checkup", help="look for problems (stale folders, blocked jobs, shared bot tokens, ...)").set_defaults(fn=cmd_checkup)

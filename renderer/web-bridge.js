@@ -223,6 +223,9 @@
       if (path === '/api/handoffs') return { data: [{ title: 'Write release notes', sender: 'Atlas', receiver: 'Mira', status: 'open', created: 'today' }] };
       if (path === '/api/health') return { data: [{ name: 'Demo mode', ok: true, detail: 'Made-up agents. Connect your own Orrery from the menu.' }] };
       if (path === '/api/phone') return { error: 'demo' };
+      if (path.startsWith('/api/nexus-usage')) { const D = Array.from({ length: 30 }, (_, i) => { const on = (i * 7) % 5 !== 0; return { date: new Date(now - (29 - i) * 864e5).toISOString().slice(0, 10), messages: on ? 4 + ((i * 13) % 17) : 0, voice_s: on ? (i * 37) % 300 : 0, axiom_s: on ? (i * 53) % 600 : 0, active: on }; });
+        const w = D.slice(-7); return { data: { signed_in: true, days: 30, today: { messages: D[29].messages, voice_s: D[29].voice_s, axiom_s: D[29].axiom_s, active: true }, week: { messages: w.reduce((n, d) => n + d.messages, 0), voice_s: w.reduce((n, d) => n + d.voice_s, 0), axiom_s: w.reduce((n, d) => n + d.axiom_s, 0), active_days: w.filter((d) => d.active).length }, daily: D,
+          models: [{ name: 'Demo Model Pro', count: 212 }, { name: 'Demo Model Mini', count: 96 }, { name: 'Demo Model Fast', count: 41 }], apps: [{ source: 'desktop', days: 24, last: D[29].date, version: '4.8.5' }, { source: 'phone', days: 9, last: D[28].date, version: '3.0.1' }], totals: { chats: 349, typed: 250, voice: 99, points: 1800, streak: 6, best_streak: 12 }, devices: 1 } }; }
       const a = body && find(body.agent);
       if (!a) return { error: 'demo: read-only here' };
       if (path === '/api/status') { const m = { '30m': 30, '1h': 60, '2h': 120, '4h': 240, tonight: 300 }[body.for] || 0; Object.assign(a.status, { kind: 'custom', text: body.text, until: m ? iso(m * 60e3) : null, left: m ? `${Math.floor(m / 60) ? Math.floor(m / 60) + 'h ' : ''}${m % 60}m` : null, set_at: iso(0) }); a.live.text = body.text; return { data: {} }; }

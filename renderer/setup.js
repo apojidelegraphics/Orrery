@@ -23,7 +23,7 @@
       ST.personas = pers; state.personas = pers;                    // Personas live on this page now
       ST.found = r.agents; ST.rings = r.rings; ST.local = r.local !== false && !(state.coreInfo && state.coreInfo.web && state.coreInfo.core !== 'demo'); ST.plats = plats;
       render();
-    } catch (e) { $('agents').innerHTML = `<div class="empty">Couldn’t load your agents (${S.esc(e.message)}).</div>`; }
+    } catch (e) { ST.lastHtml = null; $('agents').innerHTML = `<div class="empty">Couldn’t load your agents (${S.esc(e.message)}).</div>`; }
   }
   function ringName(id) { const r = (ST.rings || []).find((x) => x.id === id); return r ? r.name : 'Auto'; }
   const CHECKS = [['platform', 'Talks on a platform'], ['role', 'Has a role'], ['soul', 'Has a persona'], ['statuses', 'Default statuses'], ['orbit', 'In orbit'], ['plugin', 'Orrery plugin installed']];
@@ -33,7 +33,7 @@
     const unfinished = F.filter((a) => a.done < a.total).length;      // agents that still need something
     $('n-setup').textContent = unfinished ? String(unfinished) : '';
     const off = !ST.local;
-    $('agents').innerHTML = `
+    const html = `
       <div class="newcard glass">
         <div class="nc-art" aria-hidden="true"><span class="ring r1"></span><span class="ring r2"></span><span class="pl"></span><span class="sun"></span></div>
         <div class="nc-txt"><h3>Add a new agent</h3><p>Orrery makes the Hermes profile, connects it to Discord or any of the ${(ST.plats || []).length || 'many'} platforms Hermes supports, gives it statuses, and puts it in orbit.</p>
@@ -53,6 +53,9 @@
           <div class="btns" style="justify-content:flex-start"><button class="b b2 sm" data-soul="${S.esc(a.name)}">Edit persona</button>${off ? '' : `<button class="b b2 sm" data-tpl-save="${S.esc(a.name)}" title="Save its role, persona, statuses and ring to start new agents from">Save as template</button>`}<button class="b ${a.done < a.total ? 'b1' : 'b2'} sm" data-wz-edit="${S.esc(a.name)}"${off ? ' disabled' : ''}>${a.done < a.total ? 'Finish setting up' : 'Edit setup'}</button></div>
         </div>`; }).join('') || '<div class="empty">Hermes has no agents yet. Add your first one above.</div>'}</div>
       <div class="sub2" style="margin:16px 4px">${S.esc(S.BRAND_LINE)}</div>`;
+    // the page reloads every few seconds: only touch it when something changed, so the planet keeps orbiting
+    if (html === ST.lastHtml && $('agents').firstElementChild) return;
+    ST.lastHtml = html; $('agents').innerHTML = html;
   }
 
   // ---------------------------------------------------------------- wizard

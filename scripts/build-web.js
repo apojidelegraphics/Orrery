@@ -18,7 +18,7 @@ fs.copyFileSync(path.join(root, 'assets', 'icon-square.png'), path.join(out, 'ic
 let html = fs.readFileSync(path.join(src, 'index.html'), 'utf8');
 html = html
   .replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/,
-    `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https: http://127.0.0.1:* http://localhost:*">`)
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://yzbnxpkuhlxsuwzbjifx.supabase.co; connect-src 'self' https: http://127.0.0.1:* http://localhost:*">`)
   .replace('<title>Orrery</title>', `<title>Orrery</title>
 <meta name="theme-color" content="#070a11">
 <meta name="apple-mobile-web-app-capable" content="yes">

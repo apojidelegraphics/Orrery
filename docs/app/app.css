@@ -361,3 +361,31 @@ details.more{grid-column:1/-1}details.more summary{cursor:pointer;color:var(--mu
 .linkb.danger{color:var(--red)}
 .tplrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:14px}.tplrow .sub2{margin-right:4px}
 .nexus-in{border:1px solid var(--line2);border-radius:14px;padding:12px 14px;background:rgba(217,178,111,.06)}.nexus-in .b{flex:none;width:100%}
+
+/* ---------- 0.9: agent cards never cut their buttons off ---------- */
+.fcard .btns{flex-wrap:wrap;margin-top:auto}.fcard .btns .b{flex:0 1 auto;white-space:nowrap}
+
+/* ---------- 0.9: the "Add a new agent" planet sits exactly on its ring (its centre rides the path) ---------- */
+.nc-art .pl{translate:none;offset-anchor:50% 50%}
+
+/* ---------- 0.9: phones in portrait scroll the page itself ---------- */
+@media (max-width:760px){
+  html,body{height:auto;min-height:100%}
+  html{overflow-y:auto}
+  body{overflow-x:hidden;overflow-y:visible;overscroll-behavior-y:none}
+  .app,.app.mini{min-height:100dvh}
+  #sky{pointer-events:none;height:100lvh}
+  #orbit{touch-action:pan-y}
+}
+
+/* ---------- 0.9: your Nexus usage ---------- */
+.nx-stats{grid-template-columns:repeat(5,minmax(0,1fr))}
+.nx-bars>div.off{background:rgba(255,255,255,.08)!important}
+.nx-row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;font-size:13px;margin:6px 0}.nx-row .hbar{grid-column:1/-1;margin-top:2px}
+@media (max-width:1100px){.nx-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:760px){.nx-stats{grid-template-columns:1fr 1fr}}
+.nc-art .pl{background:none;animation:ncpath 16s linear infinite,ncz2 16s steps(1) infinite}
+.nc-art .pl::before{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 34% 30%,#dceaff,#8fb8ff 45%,#2b4f8f);animation:ncs 16s steps(1) infinite}
+@keyframes ncz2{0%{z-index:3}50%{z-index:0}}
+@keyframes ncs{0%{scale:1.08}50%{scale:.82}}
+.nx-stats .stat .v small{display:block;margin:4px 0 0}

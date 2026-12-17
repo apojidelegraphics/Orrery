@@ -125,99 +125,83 @@ def _save_settings(body: dict) -> dict:
     return _settings()
 
 
-def _tailscale():
-    from .util import find_exe
-    exe = find_exe("tailscale")
-    mac = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
-    if not exe and os.path.exists(mac):
-        exe = mac
-    return exe
-
-
 def _phone_share() -> dict:
-    """Share Orrery's phone API on your tailnet only (tailscale serve), like running it in Terminal."""
-    import subprocess
-    exe = _tailscale()
-    if not exe:
-        return {"ok": False, "error": "Tailscale isn't installed. Get it from tailscale.com, sign in, then try again."}
+    """Share Orrery's phone API on your tailnet only (like `tailscale serve --bg PORT` in Terminal)."""
+    from . import tailnet
     port = int(config().get("api_port") or API_PORT)
-    import re
-    try:
-        r = subprocess.run([exe, "serve", "--bg", str(port)], capture_output=True, text=True, timeout=25)
-        msg, code = (r.stdout or "") + (r.stderr or ""), r.returncode
-    except subprocess.TimeoutExpired as e:
-        # Tailscale waits here when serving isn't switched on for the tailnet yet; its message has the link.
-        out = e.stdout or b""
-        err = e.stderr or b""
-        msg = (out.decode("utf-8", "replace") if isinstance(out, bytes) else out) + (err.decode("utf-8", "replace") if isinstance(err, bytes) else err)
-        code = -1
-    except Exception as e:
-        return {"ok": False, "error": f"Tailscale didn't answer ({type(e).__name__}). Is the Tailscale app open and signed in?"}
-    link = re.search(r"https://login\.tailscale\.com/\S+", msg or "")
-    if link:
-        return {"ok": False, "enable_url": link.group(0).rstrip(".,"),
-                "error": "Tailscale needs one switch flipped first: open the link, turn on Serve (and HTTPS), then press Share again."}
-    if code != 0:
-        last = (msg or "").strip().splitlines()
-        return {"ok": False, "error": (last[-1][:300] if last else "tailscale serve failed") + ". Is the Tailscale app open and signed in?"}
-    return {"ok": True, **_phone_info()}
+    r = tailnet.serve(port, True)
+    return {**r, **_phone_info()} if r.get("ok") else r
 
 
 def _phone_stop() -> dict:
     """Stop sharing Orrery on the tailnet (the opposite of Share)."""
-    import subprocess
-    exe = _tailscale()
-    if not exe:
-        return {"ok": False, "error": "Tailscale isn't installed"}
-    tries = (["serve", "--https=443", "off"], ["serve", "--bg", "--https=443", "off"], ["serve", "reset"])
-    last = ""
-    for args in tries:
-        try:
-            r = subprocess.run([exe, *args], capture_output=True, text=True, timeout=20)
-        except Exception as e:
-            last = type(e).__name__
-            continue
-        if r.returncode == 0:
-            return {"ok": True, **_phone_info()}
-        last = ((r.stdout or "") + (r.stderr or "")).strip().splitlines()[-1:] or ["failed"]
-        last = last[0][:200]
-    return {"ok": False, "error": f"Tailscale didn't stop sharing ({last})"}
-
-
-def _phone_info() -> dict:
-    """How the phone app can reach this computer: the fixed API port and, if Tailscale is set up, its HTTPS address."""
-    import socket
-    import subprocess
+    from . import tailnet
     port = int(config().get("api_port") or API_PORT)
+    r = tailnet.serve(port, False)
+    return {**r, **_phone_info()} if r.get("ok") else r
+
+
+def _phone_info(force: bool = False) -> dict:
+    """How the phone app can reach this computer: the fixed API port and, if Tailscale is set up, its HTTPS address.
+    The Tailscale check runs in the background, so this answers at once ("checking": true while it runs)."""
+    import socket
+    from . import tailnet
+    c = config()
+    port = int(c.get("api_port") or API_PORT)
     with socket.socket() as s:
         s.settimeout(0.3)
         up = s.connect_ex(("127.0.0.1", port)) == 0
-    info = {"port": port, "daemon_api": up, "url": None, "serving": False, "token": token()}
-    exe = _tailscale()
-    check = {"at": __import__("time").time(), "exe": exe, "port_open": up}
-    if exe:
-        try:
-            r = subprocess.run([exe, "status", "--json"], capture_output=True, text=True, timeout=8)
-            check["status_rc"], check["status_err"] = r.returncode, (r.stderr or "").strip()[-300:]
-            st = json.loads(r.stdout or "{}")
-            check["backend"] = st.get("BackendState")
-            dns = ((st.get("Self") or {}).get("DNSName") or "").rstrip(".")
-            if dns:
-                info["url"] = f"https://{dns}"
-                sv = subprocess.run([exe, "serve", "status", "--json"], capture_output=True, text=True, timeout=8)
-                out = sv.stdout or ""
-                check["serve_rc"], check["serve_err"] = sv.returncode, (sv.stderr or "").strip()[-300:]
-                check["serve_targets"] = sorted(set(__import__("re").findall(r"https?://[^\"\s]+", out)))[:6]
-                info["serving"] = f"127.0.0.1:{port}" in out or f"localhost:{port}" in out
-        except Exception as e:
-            check["error"] = type(e).__name__
-    info["tailscale"] = {k: check.get(k) for k in ("backend", "serve_targets", "status_err")}
+    ts = tailnet.status(port, force=force, wait=3 if force else 1.5)
+    manual = (c.get("phone_url") or "").strip().rstrip("/")
+    url = manual or (f"https://{ts['dns']}" if ts.get("dns") else None)
+    info = {"port": port, "daemon_api": up, "url": url, "manual_url": manual or None,
+            "serving": bool(ts.get("serving")) or bool(url and not ts.get("serving") and _answers(url)),
+            "token": token(), "checking": bool(ts.get("checking")), "widget": bool(c.get("widget_share")),
+            "tailscale": {"installed": ts.get("installed"), "backend": ts.get("backend"), "error": ts.get("error"), "via": ts.get("via")}}
     try:                                   # for troubleshooting only; no keys in here
         from .util import write_json
-        write_json(orrery_home() / "state" / "_tailscale.json", {**check, "url": info["url"], "serving": info["serving"]})
+        write_json(orrery_home() / "state" / "_tailscale.json", {**{k: v for k, v in ts.items()}, "url": url, "serving": info["serving"]})
     except OSError:
         pass
     return info
+
+
+_PING: dict = {}
+
+
+def _answers(url: str) -> bool:
+    """Does Orrery answer at its tailnet address? (When Tailscale won't say whether it's shared.)"""
+    hit = _PING.get(url)
+    if hit and __import__("time").time() - hit[0] < 30:
+        return hit[1]
+    import urllib.request
+    from .util import use_bundled_certs
+    use_bundled_certs()
+    try:
+        with urllib.request.urlopen(url + "/api/ping", timeout=2.5) as r:  # noqa: S310 (your own tailnet address)
+            ok = b'"orrery"' in r.read(200)
+    except Exception:  # noqa: BLE001
+        ok = False
+    _PING[url] = (__import__("time").time(), ok)
+    return ok
+
+
+def _set_phone_url(url: str) -> dict:
+    """Type the address yourself when Tailscale won't tell Orrery (Phone page)."""
+    from urllib.parse import urlparse as _u
+    from .info import save_config
+    url = (url or "").strip().rstrip("/")
+    if url and not url.startswith("https://"):
+        url = "https://" + url
+    if url and not (_u(url).hostname or "").count("."):
+        raise ValueError("That doesn't look like an address. It ends in .ts.net, like https://my-mac.tail1234.ts.net")
+    c = config()
+    if url:
+        c["phone_url"] = url
+    else:
+        c.pop("phone_url", None)
+    save_config(c)
+    return _phone_info()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -273,6 +257,11 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/ping":                   # no key needed: lets the phone app tell "can't reach" from "wrong key"
             return self._send(200, {"orrery": True, "version": __version__})
+        if path == "/api/widget":                 # no key: a small read-only summary for the iPhone widget, only when you turn it on
+            if not config().get("widget_share"):
+                return self._send(200, {"off": True, "version": __version__})
+            from .widget import summary as _wsum
+            return self._send(200, _wsum())
         if not self._authed():
             return
         if path == "/api/agents":
@@ -306,7 +295,13 @@ class Handler(BaseHTTPRequestHandler):
             from .limits import plan_limits
             return self._send(200, plan_limits(refresh=q.get("refresh") == "1"))
         if path == "/api/phone":
-            return self._send(200, _phone_info())
+            return self._send(200, _phone_info(force=q.get("refresh") == "1"))
+        if path == "/api/nexus-usage":
+            from .account import AccountError, nexus_usage
+            try:
+                return self._send(200, nexus_usage(refresh=q.get("refresh") == "1"))
+            except AccountError as e:
+                return self._send(200, {"signed_in": False, "error": str(e)})
         if path == "/api/account":
             from .account import status
             return self._send(200, status())
@@ -418,6 +413,21 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/phone/new-key":
             rotate_token()
             return self._send(200, {"ok": True, **_phone_info()})
+        if path == "/api/phone/address":
+            if _from_phone(self.headers):
+                return self._send(403, {"error": "Change this on your computer"})
+            try:
+                return self._send(200, _set_phone_url(str(body.get("url") or "")))
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+        if path == "/api/phone/widget":
+            if _from_phone(self.headers):
+                return self._send(403, {"error": "Change this on your computer"})
+            from .info import save_config
+            c = config()
+            c["widget_share"] = bool(body.get("on"))
+            save_config(c)
+            return self._send(200, _phone_info())
         if path == "/api/phone/share":
             return self._send(200, _phone_share())
         if path == "/api/settings":

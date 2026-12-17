@@ -44,7 +44,8 @@ Orrery puts all of that in one place and lets you change it.
 - 💬 **Chat with any agent**, see **cost by agent and routine**, and **make or edit routines** right in the app.
 - 🔔 **Notifications and a menu-bar icon:** Orrery tells you when a routine finishes or fails, the gateway stops, or a handoff is waiting for you. The menu bar shows who's working and sets quick statuses.
 - 🩺 **Health check-ups** catch stale folder paths, blocked background jobs, shared bot tokens and more, with one-click fixes.
-- 👤 **Sign in with your Nexus account** to carry your settings and templates between computers, and to connect your phone by signing in.
+- 👤 **Sign in with your Nexus account** to carry your settings and templates between computers, connect your phone by signing in, and see your own Nexus '28 usage (messages, voice and Axiom minutes, streaks, which apps you used) on the Usage page.
+- 📱 **iPhone widget summary:** turn it on in the Phone page and a Claude widget on your iPhone can show who's working, the next routines, today's cost and health problems, over your Tailscale only.
 - 🧭 **A dashboard for Hermes:** System, Statuses, Handoffs, Activity, Routines (run, pause, resume), Personas, Usage with plan limits, Logs, Health (restart the gateway) and Settings, in the desktop app, the terminal app and on your phone. ⌘K jumps anywhere.
 - 🛰 **orrery-agent plugin:** gives agents an `orrery_status` tool, and shows tasks like *"Searching the web"* automatically while they work.
 - ◷ **Routines:** every scheduled job across every agent, with next run, last result, and whether it's gated.
@@ -111,6 +112,8 @@ To connect it to your own agents, privately:
 1. Install [Tailscale](https://tailscale.com) on your computer and your phone (same account).
 2. Make sure Orrery's status service is running (the **Hand control to Orrery** button in the app, or `orrery setup --replace-live-status --restart`). It serves the phone app on `127.0.0.1:9230`.
 3. In the desktop app open **Settings → Use Orrery on your phone**, press **Share with my phone** (this runs `tailscale serve --bg 9230` for you; on a Mac the Tailscale command lives inside Tailscale.app), then **Copy phone link**, send it to yourself and open it on your phone.
+
+If the Phone page can't find Tailscale's address, type it in (it ends in `.ts.net`; the Tailscale menu-bar icon copies it), and if sharing still fails run the one line it shows in Terminal (`/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg 9230` on a Mac).
 
 Your key stays on your phone and only goes to your own computer. Nothing is exposed to the public internet.
 

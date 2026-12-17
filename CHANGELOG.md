@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0 — 2026-12-17
+- **Phone page: Tailscale is found again.** On some Macs Tailscale's command never answers when an app (not Terminal) asks, so step 2 said "install Tailscale" even when it was signed in. Orrery now:
+  - asks Tailscale's own local API first, with no command;
+  - runs the command with a clean environment and a longer wait if it has to;
+  - checks in the background, so the page opens at once ("Asking Tailscale…");
+  - lets you type the address yourself (it ends in .ts.net), and shows the one Terminal line to run if sharing still fails.
+- **Your Nexus '28 usage** (Usage page, needs Nexus sign-in): messages today and this week, voice and Axiom minutes, streak and points, every day for the last 30, messages by model, and which Nexus apps you used. Also `orrery nexus` in Terminal.
+- **iPhone widget summary.** Phone page → "Share a summary with my iPhone widget" turns on `/api/widget` on your tailnet: who's working, next routines, failed routines, today's tokens and cost, and health problems. Read-only, no key, nothing private (no messages, personas, settings or logs).
+- **Fixes**
+  - Phones in portrait scroll again (the page scrolls itself now).
+  - Agent cards wrap their buttons instead of cutting off "Edit setup".
+  - The little planet on "Add a new agent" sits exactly on its ring.
+  - Your Nexus profile picture shows (it was blocked), with your initial if it can't load.
+
 ## 0.8.0 — 2026-12-16
 - **Sign in with your Nexus account** (Settings → Nexus account):
   - Upload this computer's rings, roles, default statuses, notification settings and templates, and download them on another computer.

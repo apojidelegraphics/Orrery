@@ -78,6 +78,22 @@
       <div class="tablewrap glass" style="margin:0"><table><tr><th>Routine</th><th>Runs</th><th>Per run</th><th>Total</th></tr>${C.routines.slice(0, 12).map((j) => `<tr><td><b>${S.esc(j.name)}</b><div class="sub2">${S.esc(cap(j.agent))}</div></td><td>${j.runs}</td><td>${fmtTok(j.avg_tokens)}${j.avg_cost ? '<div class="sub2">' + money(j.avg_cost) + '</div>' : ''}</td><td>${money(j.cost)}<div class="sub2">${fmtTok(j.tokens)}</div></td></tr>`).join('') || '<tr><td colspan="4" class="empty">No routine runs in the last 7 days.</td></tr>'}</table></div></div>`;
   }
 
+  // ================================================================ your Nexus '28 usage (needs Nexus sign-in)
+  async function nexusUse(force) {
+    const box = $('nexus-use'); if (!box) return;
+    if (!M.nexus || force) { try { M.nexus = await call('/api/nexus-usage' + (force ? '?refresh=1' : '')); } catch (e) { M.nexus = { signed_in: false, error: e.message }; } }
+    const U = M.nexus, head = `<div class="lim-h" style="margin-top:26px"><span>Your Nexus '28 usage</span><span class="muted">${U && U.signed_in ? 'last 30 days · ' : ''}<button class="mini-b" id="nx-refresh" title="Ask Nexus again">↻</button></span></div>`;
+    if (!U || !U.signed_in) { box.innerHTML = head + `<div class="lim-card glass" style="padding:16px 20px"><div class="sub2">${U && U.error ? S.esc(U.error) : 'Sign in with your Nexus account in Settings to see what you use in Nexus here: messages, voice, Axiom minutes, streaks and which apps you used.'}</div>${isWeb() ? '' : '<button class="b b2 sm" data-goto="settings" style="margin-top:10px">Open Settings</button>'}</div>`; return; }
+    const mins = (s) => s >= 3600 ? (s / 3600).toFixed(1) + ' h' : Math.round(s / 60) + ' min';
+    const D = U.daily, maxM = Math.max(1, ...D.map((d) => d.messages + d.voice_s / 60 + d.axiom_s / 60));
+    const tile = (k, v, sub) => `<div class="stat glass"><div class="k">${k}</div><div class="v">${v}${sub ? `<small>${sub}</small>` : ''}</div></div>`;
+    const maxModel = Math.max(1, ...U.models.map((m) => m.count));
+    box.innerHTML = head + `<div class="stats nx-stats">${tile('Messages today', U.today.messages, U.week.messages + ' this week')}${tile('Voice this week', mins(U.week.voice_s), 'today ' + mins(U.today.voice_s))}${tile('Axiom this week', mins(U.week.axiom_s), 'today ' + mins(U.today.axiom_s))}${tile('Streak', U.totals.streak + (U.totals.streak === 1 ? ' day' : ' days'), 'best ' + U.totals.best_streak)}${tile('Points', U.totals.points.toLocaleString(), U.totals.chats.toLocaleString() + ' chats')}</div>
+      <div class="twocol" style="margin-top:12px"><div class="chart glass"><h3>Every day, last 30</h3><div class="bars nx-bars">${D.map((d, i) => `<div class="${i === D.length - 1 ? 'now' : ''}${d.active ? '' : ' off'}" style="height:${Math.max(d.active ? 6 : 2, ((d.messages + d.voice_s / 60 + d.axiom_s / 60) / maxM) * 100)}%" title="${d.date} · ${d.messages} messages · voice ${mins(d.voice_s)} · Axiom ${mins(d.axiom_s)}${d.active ? '' : ' · not opened'}"></div>`).join('')}</div><div class="bx"><span>${S.esc(new Date(D[0].date + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric' }))}</span><span>${U.week.active_days} of 7 days active</span><span>today</span></div></div>
+      <div class="chart glass"><h3>Messages by model</h3>${U.models.length ? U.models.map((m) => `<div class="nx-row"><span>${S.esc(m.name)}</span><b>${m.count.toLocaleString()}</b><div class="hbar"><i style="width:${(m.count / maxModel) * 100}%;background:var(--gold)"></i></div></div>`).join('') : '<div class="sub2">No chats counted yet.</div>'}
+      <h3 style="margin-top:14px">Apps you used</h3>${U.apps.length ? U.apps.map((a) => `<div class="nx-row"><span>${S.esc({ desktop: 'Nexus for Mac', phone: 'N28C (phone)', portal: 'Apoji Admin', web: 'Test Run' }[a.source] || a.source)}</span><b>${a.days} ${a.days === 1 ? 'day' : 'days'}</b><div class="sub2" style="grid-column:1/-1">last used ${a.last ? S.esc(new Date(a.last + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric' })) : '—'}${a.version && a.version !== a.source ? ' · v' + S.esc(a.version) : ''}</div></div>`).join('') : '<div class="sub2">No app check-ins in the last 30 days.</div>'}</div></div>`;
+  }
+
   // ================================================================ check-ups
   async function checkups(force) {
     const box = $('checkups'); if (!box) return;
@@ -110,7 +126,7 @@
     const tog = (k, t, d) => `<label class="tog"><input type="checkbox" data-np="${k}"${np && np[k] ? ' checked' : ''}><span></span><div><b>${t}</b><div class="sub2">${d}</div></div></label>`;
     box.innerHTML = `
       <div class="sset glass"><h3>Nexus account</h3><p>Sign in with the account you use for Nexus '28. Your rings, roles, statuses and templates can then follow you to another computer, and your phone can connect by signing in.</p>
-      ${a.signed_in ? `<div class="acct"><div class="av">${a.avatar_url ? `<img src="${S.esc(a.avatar_url)}" alt="">` : S.esc((a.nickname || a.username || a.email || '?')[0].toUpperCase())}</div><div><b>${S.esc(a.nickname || a.username || a.email)}</b><div class="sub2">${S.esc(a.email || '')}${a.synced_at ? ' · last synced ' + new Date(a.synced_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + (a.synced_from ? ' from ' + S.esc(a.synced_from) : '') : ''}</div></div><span class="grow"></span><button class="mini-b" id="acc-out">Sign out</button></div>
+      ${a.signed_in ? `<div class="acct"><div class="av" data-initial="${S.esc((a.nickname || a.username || a.email || '?')[0].toUpperCase())}">${a.avatar_url ? `<img src="${S.esc(a.avatar_url)}" alt="">` : S.esc((a.nickname || a.username || a.email || '?')[0].toUpperCase())}</div><div><b>${S.esc(a.nickname || a.username || a.email)}</b><div class="sub2">${S.esc(a.email || '')}${a.synced_at ? ' · last synced ' + new Date(a.synced_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + (a.synced_from ? ' from ' + S.esc(a.synced_from) : '') : ''}</div></div><span class="grow"></span><button class="mini-b" id="acc-out">Sign out</button></div>
         ${a.sync_ready === false ? `<p class="pa" style="margin-top:10px">${S.esc(a.sync_error || 'Sync isn’t ready on the Nexus server yet.')}</p>` : `<div class="btns" style="justify-content:flex-start;max-width:520px"><button class="b b2 sm" id="acc-push">Upload this computer’s settings</button><button class="b b2 sm" id="acc-pull">Download to this computer</button></div>
         <label class="tog" style="margin-top:12px"><input type="checkbox" id="acc-phone"${a.phone_signin ? ' checked' : ''}><span></span><div><b>Let my phone connect by signing in</b><div class="sub2">Saves your Tailscale address and Orrery key in your account (only you can read it). Needs Phone sharing on.</div></div></label>`}`
       : `<div class="acctform"><input class="input small" id="acc-email" type="email" placeholder="Email" autocomplete="username"><input class="input small" id="acc-pass" type="password" placeholder="Password" autocomplete="current-password"><button class="b b1 sm" id="acc-in">Sign in</button></div><div class="sub2" style="margin-top:8px">No Nexus account? <a data-open="${S.esc(a.signup_url || 'https://apojidelegraphics.github.io/Nexus-28/try/')}">Make one in Test Run</a>. Your password goes only to Nexus.</div>`}</div>
@@ -157,6 +173,8 @@
     if (t.closest('#acc-in, #acc-out, #acc-push, #acc-pull')) M.accAt = 0;
     if (t.closest('#acc-in')) { try { await call('/api/account/signin', { email: $('acc-email').value, password: $('acc-pass').value }); $('acc-pass').value = ''; toast('Signed in'); } catch (err) { toast(err.message); } return settingsExtra(); }
     if (t.closest('#acc-out')) { await call('/api/account/signout', {}).catch(() => {}); toast('Signed out'); return settingsExtra(); }
+    if (t.closest('#nx-refresh')) { toast('Asking Nexus…'); return nexusUse(true); }
+    const gt = t.closest('[data-goto]'); if (gt && window.goView) return window.goView(gt.dataset.goto);
     if (t.closest('#acc-push')) { try { await call('/api/account/push', {}); toast('Uploaded to your account'); } catch (err) { toast(err.message); } return settingsExtra(); }
     if (t.closest('#acc-pull')) { if (!(await modal('Download your settings?', '<p>Rings, roles, default statuses, notification settings and templates from your account replace the ones on this computer.</p>', 'Download'))) return; try { await call('/api/account/pull', {}); toast('Downloaded'); refresh(); } catch (err) { toast(err.message); } return settingsExtra(); }
     if (t.closest('#np-test')) { if (window.orrery.notify) window.orrery.notify('Orrery', 'Notifications are working. ✓'); return; }
@@ -165,11 +183,14 @@
   document.addEventListener('change', async (e) => {
     const t = e.target;
     if (t.closest('[data-np]') || t.closest('[data-nq]')) return saveNotif();
+    if (t.id === 'ph-widget') { try { state.phone = await call('/api/phone/widget', { on: t.checked }); toast(t.checked ? 'Your iPhone widget can read the summary now' : 'Widget summary turned off'); } catch (err) { t.checked = !t.checked; toast(err.message); } return; }
     if (t.id === 'acc-phone') { M.accAt = 0; try { await call('/api/account/phone', { on: t.checked }); toast(t.checked ? 'Your phone can now connect by signing in' : 'Phone sign-in turned off'); } catch (err) { t.checked = !t.checked; toast(err.message); } return settingsExtra(); }
   });
   document.addEventListener('keydown', (e) => {
     if (e.target.id === 'chat-in' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); }
     if (e.target.id === 'acc-pass' && e.key === 'Enter') $('acc-in').click();
   });
-  window.OrreryMore = { chat, costs, checkups, settingsExtra, editRoutine, templates, M, openChat: (n) => { M.chat.agent = n; M.chat.data = null; } };
+  // a profile picture that can't load shows the first letter instead
+  document.addEventListener('error', (e) => { const im = e.target; if (im && im.tagName === 'IMG' && im.closest('.av')) { const av = im.closest('.av'); av.textContent = (av.dataset.initial || '?'); } }, true);
+  window.OrreryMore = { chat, costs, nexusUse, checkups, settingsExtra, editRoutine, templates, M, openChat: (n) => { M.chat.agent = n; M.chat.data = null; } };
 })();

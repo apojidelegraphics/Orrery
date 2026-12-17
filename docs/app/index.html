@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https: http://127.0.0.1:* http://localhost:*">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://yzbnxpkuhlxsuwzbjifx.supabase.co; connect-src 'self' https: http://127.0.0.1:* http://localhost:*">
 <title>Orrery</title>
 <meta name="theme-color" content="#070a11">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -12,12 +12,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Orrery">
 <meta name="referrer" content="no-referrer">
-<meta name="orrery-version" content="0.8.0">
+<meta name="orrery-version" content="0.9.0">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon-square.png">
-<link rel="stylesheet" href="fonts.css?v=0.8.0">
-<link rel="stylesheet" href="app.css?v=0.8.0">
+<link rel="stylesheet" href="fonts.css?v=0.9.0">
+<link rel="stylesheet" href="app.css?v=0.9.0">
 </head>
 <body>
 <canvas id="sky"></canvas>
@@ -84,7 +84,7 @@
     <!-- AGENTS (setup) -->
     <section class="view scroll" id="view-agents"><div class="top"><div><h1>Your <i>agents</i></h1><div class="sub">Who each agent is (role, model, persona) and how it’s set up. Add a new one any time.</div></div></div><div id="agents"></div></section>
     <!-- USAGE -->
-    <section class="view scroll" id="view-usage"><div class="top"><div><h1><i>Usage</i></h1><div class="sub">Tokens your agents used (input + output), from Hermes' own records</div></div></div><div id="usage"></div><div id="costs"></div></section>
+    <section class="view scroll" id="view-usage"><div class="top"><div><h1><i>Usage</i></h1><div class="sub">Tokens your agents used (input + output), from Hermes' own records</div></div></div><div id="usage"></div><div id="costs"></div><div id="nexus-use"></div></section>
     <!-- LOGS -->
     <section class="view" id="view-logs"><div class="top"><div><h1><i>Logs</i></h1><div class="sub">Recent lines from Hermes and Orrery. Secrets are blanked out.</div></div></div>
       <div class="logbar"><select class="sel" id="log-source"></select><select class="sel" id="log-agent"><option value="">All agents</option></select><select class="sel" id="log-level"><option value="">All levels</option><option>INFO</option><option>WARNING</option><option>ERROR</option></select><input class="input small" id="log-q" placeholder="Search"><label class="chk"><input type="checkbox" id="log-live" checked> Live</label></div>
@@ -145,12 +145,12 @@
   <div class="wiz glass" role="dialog" aria-modal="true" aria-label="Agent setup"><nav class="wiz-steps" id="wiz-steps"></nav><div class="wiz-main"><div class="wiz-body" id="wiz-body"></div><div class="wiz-foot" id="wiz-foot"></div></div></div>
 </div>
 <div class="toast" id="toast"></div>
-<script src="vendor/qrcode.js?v=0.8.0"></script>
-<script src="web-bridge.js?v=0.8.0"></script>
-<script src="shared.js?v=0.8.0"></script>
-<script src="planets.js?v=0.8.0"></script>
-<script src="app.js?v=0.8.0"></script>
-<script src="setup.js?v=0.8.0"></script>
-<script src="more.js?v=0.8.0"></script>
+<script src="vendor/qrcode.js?v=0.9.0"></script>
+<script src="web-bridge.js?v=0.9.0"></script>
+<script src="shared.js?v=0.9.0"></script>
+<script src="planets.js?v=0.9.0"></script>
+<script src="app.js?v=0.9.0"></script>
+<script src="setup.js?v=0.9.0"></script>
+<script src="more.js?v=0.9.0"></script>
 </body>
 </html>
