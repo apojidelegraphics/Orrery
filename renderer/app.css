@@ -398,3 +398,12 @@ details.more{grid-column:1/-1}details.more summary{cursor:pointer;color:var(--mu
   .rail .nav{scroll-snap-align:start}
   main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
 }
+
+/* ---------- 0.9.2: the phone tab bar is dragged by Orrery itself (see railSwipe in app.js), so it swipes in landscape too ---------- */
+@media (max-width:760px){
+  .rail{touch-action:none;scroll-snap-type:none;overscroll-behavior:contain;cursor:grab}
+  .rail .credit{display:none!important}
+}
+@media (max-width:760px) and (orientation:landscape){
+  .rail{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+}

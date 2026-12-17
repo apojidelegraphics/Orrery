@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.2 — 2026-12-17
+- The phone tab bar now follows your finger itself (with a flick that glides), so it swipes in landscape too, where the browser wouldn't scroll it. A swipe never counts as a tap.
+
 ## 0.9.1 — 2026-12-17
 - The phone tab bar scrolls sideways again, in portrait and landscape (an older rule had turned that off), keeps clear of the notch, and the tab you pick slides into view.
 

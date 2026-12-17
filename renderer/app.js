@@ -582,6 +582,34 @@ async function bulk(set) {
 function select(name) { clearTimeout(closePanel.t); state.sel = name; state.open = true; if (state.view === 'system') zoomTo(true); renderSystem(); }
 // Closing zooms back out, then lets go of the planet so its label doesn't stay stuck to it.
 function closePanel() { state.open = false; zoomTo(false); renderPanel(); clearTimeout(closePanel.t); closePanel.t = setTimeout(() => { if (!state.open) { state.sel = null; renderSystem(); } }, ZOOM_MS + 50); }
+// ---------- phone tab bar: Orrery moves it with your finger itself, so it swipes even where the browser won't scroll it (iPhone in landscape) ----------
+(function railSwipe() {
+  const rail = document.querySelector('.rail'); if (!rail) return;
+  let x0 = 0, y0 = 0, s0 = 0, lastX = 0, lastT = 0, v = 0, drag = false, moved = false, raf = 0;
+  const phone = () => innerWidth <= 760;
+  rail.addEventListener('touchstart', (e) => {
+    if (!phone() || e.touches.length !== 1) return;
+    cancelAnimationFrame(raf); const t = e.touches[0];
+    x0 = lastX = t.clientX; y0 = t.clientY; s0 = rail.scrollLeft; lastT = performance.now(); v = 0; drag = false; moved = false;
+  }, { passive: true });
+  rail.addEventListener('touchmove', (e) => {
+    if (!phone() || e.touches.length !== 1) return;
+    const t = e.touches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+    if (!drag && Math.abs(dx) > 6 && Math.abs(dx) >= Math.abs(dy)) drag = true;
+    if (!drag) return;
+    if (e.cancelable) e.preventDefault();
+    moved = true; rail.scrollLeft = s0 - dx;
+    const now = performance.now(); v = (lastX - t.clientX) / Math.max(1, now - lastT); lastX = t.clientX; lastT = now;
+  }, { passive: false });
+  const end = () => {
+    if (!drag) return; drag = false;
+    let vel = Math.max(-60, Math.min(60, v * 16));                    // a flick keeps it gliding, then it slows down
+    const glide = () => { if (Math.abs(vel) < 0.4) return; rail.scrollLeft += vel; vel *= 0.93; raf = requestAnimationFrame(glide); };
+    raf = requestAnimationFrame(glide);
+  };
+  rail.addEventListener('touchend', end); rail.addEventListener('touchcancel', end);
+  rail.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);   // a swipe isn't a tap
+})();
 function goView(v) { const n = document.querySelector(`.nav[data-view="${v}"]`); if (n) n.click(); }
 if (window.orrery.onGoto) window.orrery.onGoto((v) => {
   if (v.startsWith('chat:')) { if (window.OrreryMore) window.OrreryMore.openChat(v.slice(5)); goView('chat'); }
