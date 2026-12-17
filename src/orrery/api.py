@@ -327,8 +327,16 @@ class Handler(BaseHTTPRequestHandler):
             from .checkups import run
             return self._send(200, run(force=q.get("force") == "1"))
         if path == "/api/events":
-            from .events import collect
-            return self._send(200, collect())
+            from .events import collect, feed
+            try:
+                from .guard import tick
+                tick()
+            except Exception:  # noqa: BLE001
+                pass
+            evs = collect()
+            if "since" in q:                       # cursor mode (0.10+): {events, cursor}
+                return self._send(200, feed(int(q["since"]) if q["since"].lstrip("-").isdigit() and int(q["since"]) >= 0 else None))
+            return self._send(200, evs)
         if path == "/api/notifications":
             from .events import prefs
             return self._send(200, prefs())
@@ -369,6 +377,9 @@ class Handler(BaseHTTPRequestHandler):
                                                  for h in hs[:4]],
                                     "gateway": gateway(), "tokens_today": use["today"], "hourly": use["hourly"],
                                     "alerts": alerts[:4], **_orbit_payload()})
+        got = _v010_get(path, q)
+        if got is not None:
+            return self._send(*got)
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
@@ -380,6 +391,9 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             return self._send(400, {"error": "bad json"})
         path = urlparse(self.path).path
+        got = _v010_post(path, body, _from_phone(self.headers))
+        if got is not None:
+            return self._send(*got)
         if path == "/api/setup":
             from . import setup as _setup
             lines: list = []
@@ -594,3 +608,85 @@ def serve(host: str = "127.0.0.1", port: int = 9230) -> None:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+
+
+# ---------- 0.10: budget, away, history, memory, models, handoff board, ring presets, alerts ----------
+def _v010_get(path: str, q: dict):
+    try:
+        if path == "/api/budget":
+            from .guard import budget
+            return 200, budget()
+        if path == "/api/away":
+            from .guard import away
+            return 200, away()
+        if path == "/api/nexus-alerts":
+            from .guard import nexus_settings
+            return 200, nexus_settings()
+        if path == "/api/routine/history":
+            from .history import runs
+            return 200, runs(q.get("agent", ""), q.get("id", ""), int(q.get("limit") or 20))
+        if path == "/api/routine/output":
+            from .history import output
+            return 200, output(q.get("agent", ""), q.get("id", ""), q.get("run", ""))
+        if path == "/api/memory":
+            from .memory_view import agent_memory, agents
+            return 200, (agent_memory(q["agent"]) if q.get("agent") else {"agents": agents()})
+        if path == "/api/memory/facts":
+            from .memory_view import facts
+            return 200, facts(q.get("q", ""), q.get("category", ""), q.get("agent", ""), int(q.get("limit") or 200))
+        if path == "/api/models":
+            from .models import catalog
+            return 200, catalog(q.get("agent") or None)
+        if path == "/api/ring-presets":
+            from .orbit import placement, rings
+            from .presets import presets
+            return 200, {"presets": presets(), "rings": rings(), "orbit": placement()}
+        if path == "/api/phone-push":
+            from .phone_push import settings
+            return 200, settings()
+        if path == "/api/events/recent":
+            from .events import recent
+            return 200, recent(int(q.get("n") or 30))
+    except ValueError as e:
+        return 400, {"error": str(e)}
+    return None
+
+
+def _v010_post(path: str, body: dict, phone: bool):
+    try:
+        if path == "/api/budget":
+            from .guard import save_budget
+            return 200, save_budget(body)
+        if path == "/api/budget/resume":
+            from .guard import budget, budget_resume
+            return 200, {"resumed": budget_resume(), **budget()}
+        if path == "/api/away":
+            from .guard import save_away
+            return 200, save_away(body)
+        if path == "/api/nexus-alerts":
+            from .guard import save_nexus
+            return 200, save_nexus(body)
+        if path == "/api/models":
+            if phone:
+                return 403, {"error": "Change models on your computer"}
+            from .models import set_model
+            return 200, set_model(str(body.get("agent", "")), str(body.get("model", "")), body.get("provider"))
+        if path == "/api/handoffs/move":
+            from .info import move_handoff
+            h = move_handoff(str(body.get("id", "")), str(body.get("status", "")))
+            return 200, {"id": h.id, "status": h.status}
+        if path == "/api/ring-presets":
+            from .presets import save_presets
+            return 200, {"presets": save_presets(body.get("presets") or [])}
+        if path == "/api/status/ring":
+            from .presets import set_ring
+            return 200, set_ring(str(body.get("ring", "")), (body.get("text") or "").strip() or None, int(body.get("minutes") or 0))
+        if path == "/api/phone-push":
+            from .phone_push import save, send, settings
+            if body.get("test"):
+                ok = send("Orrery test", "Phone notifications are working.", "test")
+                return (200 if ok else 502), {"ok": ok, **settings(), **({} if ok else {"error": "Couldn't reach the ntfy server"})}
+            return 200, save(body)
+    except ValueError as e:
+        return 400, {"error": str(e)}
+    return None

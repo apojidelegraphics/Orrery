@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.10.0 — 2026-12-17
+- **Budget guard** (Usage page, `orrery budget`). Set a daily limit for the whole team and for any agent. Orrery warns you at 80% (or what you choose), and when an agent goes over it can pause that agent's routines until midnight. It resumes only what it paused, and you can resume early.
+- **Away mode.** One switch on the System page, in the menu bar, or `orrery away on`. It pauses every routine that's on and can set everyone's status to "Away". Turning it off brings back only what it paused, so routines you paused yourself stay paused. You can also schedule it every night (Settings → Away mode).
+- **Run history for each routine** (Routines → History, `orrery history AGENT ID`). Every run Hermes recorded: when it ran, how long it took, how it ended, whether it was delivered, and its tokens and cost. Click a run to read what it said.
+- **Memory viewer** (new Memory page, `orrery memory`). Read what each agent wrote down about its work and about you, and search the facts your whole team shares. It's read-only and works from a copy, so Hermes is never disturbed.
+- **Model switcher.** Click the model in an agent's panel (or `orrery model NAME MODEL`) to switch to any model Hermes has seen. It backs up config.yaml first.
+- **Handoff board.** Drag a card to Open, Done or Declined. On a phone, use the "Move to…" menu. The file moves too, the same way the agents' own plugin moves it.
+- **Status presets per ring** (Statuses page, `orrery ring core 1`). One tap sets the same status on every agent in a ring. You can add and remove presets.
+- **Nexus usage alerts** (Usage page, `orrery alerts`). Get told when today's Nexus messages, voice minutes or Axiom minutes pass your limit.
+- **Phone notifications** through the free ntfy app (Settings → Phone notifications, `orrery push`). Routine results, budget and Away alerts, Nexus alerts and gateway problems reach your phone even with Orrery's window closed. The topic is a private random name.
+- **Fixes**
+  - Health check-ups no longer flag old problems from logs that have no dates. A log line counts only if it falls in the last day, and a later "ok" line clears the errors before it.
+  - Notifications now come from one event log with a cursor, so nothing is shown twice and alerts from the background service show up too.
+
+
 ## 0.9.2 — 2026-12-17
 - The phone tab bar now follows your finger itself (with a flick that glides), so it swipes in landscape too, where the browser wouldn't scroll it. A swipe never counts as a tap.
 

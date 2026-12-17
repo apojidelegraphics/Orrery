@@ -14,6 +14,7 @@ from .paths import state_dir
 from .util import read_json, write_json
 
 DEFAULTS = {"routine_done": True, "routine_failed": True, "gateway": True, "handoffs": True, "health": True, "menubar": True,
+            "budget": True, "away": True, "nexus": True,
             "quiet": {"on": False, "start": "22:00", "end": "07:00"}}
 YOU = ("you", "me", "lucas", "user", "owner")
 
@@ -130,6 +131,44 @@ def collect(first: bool = False) -> List[dict]:
             pass
     seen["runs"] = runs
     write_json(path, seen)
-    if quiet_now(p, datetime.now()):
+    quiet = quiet_now(p, datetime.now())
+    for ev in events:
+        add(ev, quiet=quiet)
+    if quiet:
         return []
     return events
+
+
+# ---------- the event log (what the phone and the cursor-based poll read) ----------
+LOG_KEEP = 200
+
+
+def _log_path():
+    return state_dir() / "events_log.json"
+
+
+def add(ev: dict, quiet: bool = None) -> dict:
+    """Append one event to the log. Budget, away and Nexus alerts come in through here too."""
+    log = read_json(_log_path(), default=None) or {"seq": 0, "events": []}
+    log["seq"] = int(log.get("seq", 0)) + 1
+    if quiet is None:
+        quiet = quiet_now(prefs(), datetime.now())
+    e = dict(ev, seq=log["seq"], at=time.time(), quiet=bool(quiet))
+    log["events"] = (log.get("events") or [])[-(LOG_KEEP - 1):] + [e]
+    write_json(_log_path(), log)
+    return e
+
+
+def feed(since=None, include_quiet: bool = False) -> dict:
+    """Events after `since` (a cursor from the last call). since=None gives only the cursor, not old news."""
+    log = read_json(_log_path(), default=None) or {"seq": 0, "events": []}
+    seq = int(log.get("seq", 0))
+    if since is None or since > seq:
+        return {"events": [], "cursor": seq}
+    evs = [e for e in log.get("events") or [] if int(e.get("seq", 0)) > since and (include_quiet or not e.get("quiet"))]
+    return {"events": evs, "cursor": seq}
+
+
+def recent(n: int = 30) -> list:
+    log = read_json(_log_path(), default=None) or {"events": []}
+    return list(reversed((log.get("events") or [])[-n:]))

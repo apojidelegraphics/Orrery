@@ -247,7 +247,7 @@ def handoffs(limit: int = 50) -> List[Handoff]:
     d = handoffs_dir()
     if not d:
         return []
-    files = sorted(list(d.glob("H-*.md")) + list((d / "Done").glob("H-*.md")), key=lambda p: p.stat().st_mtime, reverse=True)
+    files = sorted(list(d.glob("H-*.md")) + list((d / "Done").glob("H-*.md")) + list((d / "Declined").glob("H-*.md")), key=lambda p: p.stat().st_mtime, reverse=True)
     out = []
     for p in files[:limit]:
         try:
@@ -259,6 +259,44 @@ def handoffs(limit: int = 50) -> List[Handoff]:
         out.append(Handoff(p.stem, f.get("from", "?"), f.get("to", "?"), title, f.get("status", "open"),
                            f.get("created", ""), p))
     return out
+
+
+HANDOFF_STATES = {"open": None, "done": "Done", "declined": "Declined"}
+
+
+def move_handoff(hid: str, status: str) -> Handoff:
+    """Change a handoff's status (open, done, declined): edits `status:` in its frontmatter and moves the
+    file to Done/ or Declined/ (or back to the main folder), the way the agents' own plugin does."""
+    if status not in HANDOFF_STATES:
+        raise ValueError("status must be open, done or declined")
+    if not re.fullmatch(r"H-[A-Za-z0-9_.-]{1,80}", hid or ""):
+        raise ValueError("bad handoff id")
+    h = next((x for x in handoffs(limit=500) if x.id == hid), None)
+    if not h:
+        raise ValueError("no such handoff")
+    text = h.path.read_text(encoding="utf-8")
+    m = re.match(r"---\n(.*?)\n---", text, re.S)
+    if m:
+        front = m.group(1)
+        front = re.sub(r"(?m)^status:.*$", f"status: {status}", front) if re.search(r"(?m)^status:", front) else front + f"\nstatus: {status}"
+        text = "---\n" + front + "\n---" + text[m.end():]
+    else:
+        text = f"---\nstatus: {status}\n---\n" + text
+    d = handoffs_dir()
+    sub = HANDOFF_STATES[status]
+    dest_dir = d / sub if sub else d
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / h.path.name
+    tmp = dest.with_name("." + dest.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(dest)
+    if dest != h.path:
+        try:
+            h.path.unlink()
+        except OSError:
+            pass
+    h.status, h.path = status, dest
+    return h
 
 
 # ---------- health ----------

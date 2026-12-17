@@ -27,7 +27,14 @@ def _p(pid, level, title, detail, fix=None):
     return {"id": pid, "level": level, "title": title, "detail": detail, **({"fix": fix} if fix else {})}
 
 
+_DATED = re.compile(r"\[?(\d{4}-\d\d-\d\d)[ T](\d\d)")
+_FIXED = re.compile(r"\b(ok|succeeded|backed up)\b", re.I)
+
+
 def _recent_log_lines(pattern: str, hours: int = 24, limit: int = 4000) -> List[str]:
+    """Matching lines from the last `hours`. A line with no date of its own takes the date of the
+    last dated line above it, and is left out if there is none (an old log with no dates can't
+    prove a problem is still happening). A later dated "ok" line in the same file clears what came before it."""
     rx = re.compile(pattern)
     cutoff = (datetime.now() - timedelta(hours=hours)).strftime("%Y-%m-%d %H")
     out = []
@@ -37,9 +44,17 @@ def _recent_log_lines(pattern: str, hours: int = 24, limit: int = 4000) -> List[
         try:
             if time.time() - f.stat().st_mtime > hours * 3600:
                 continue
+            found, stamp = [], None
             for line in tail(f, lines=limit):
-                if rx.search(line) and (line[:13] >= cutoff or not re.match(r"\d{4}-\d\d-\d\d", line)):
-                    out.append(f"{f.name}: {line[:240]}")
+                m = _DATED.match(line)
+                if m:
+                    stamp = f"{m.group(1)} {m.group(2)}"
+                    if _FIXED.search(line) and not rx.search(line):
+                        found = []          # it worked after those errors: they're history
+                        continue
+                if rx.search(line) and stamp and stamp >= cutoff:
+                    found.append(f"{f.name}: {line[:240]}")
+            out += found
         except OSError:
             continue
     return out

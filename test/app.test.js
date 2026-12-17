@@ -91,5 +91,17 @@ t('0.8: menu bar, notifications and chat are wired up', () => {
   const html = fs.readFileSync(path.join(root, 'renderer/index.html'), 'utf8');
   assert.ok(/data-view="chat"/.test(html) && /id="checkups"/.test(html) && /id="rt-new"/.test(html) && /more\.js/.test(html));
 });
+t('0.10: budget, away, history, memory, models, board, ring presets and alerts are wired up', () => {
+  const html = fs.readFileSync(path.join(root, 'renderer/index.html'), 'utf8');
+  for (const id of ['away-chip', 'budget', 'nexus-alerts', 'ring-presets', 'settings-more', 'memory']) assert.ok(html.includes(`id="${id}"`), id);
+  assert.ok(/data-view="memory"/.test(html) && /extra\.js/.test(html));
+  const x = fs.readFileSync(path.join(root, 'renderer/extra.js'), 'utf8');
+  for (const api of ['/api/budget', '/api/away', '/api/routine/history', '/api/memory', '/api/models', '/api/handoffs/move', '/api/status/ring', '/api/nexus-alerts', '/api/phone-push']) assert.ok(x.includes(api), api);
+  assert.ok(/draggable="true"/.test(x) && /data-hmove/.test(x), 'handoffs move by drag and by a menu (touch)');
+  const main = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+  assert.ok(/api\/events\?since=/.test(main) && /Away mode/.test(main));
+  const web = fs.readFileSync(path.join(root, 'scripts/build-web.js'), 'utf8');
+  assert.ok(web.includes("'extra.js'"));
+});
 t('escaping', () => assert.equal(S.esc('<b>"x"</b>'), '&lt;b&gt;&quot;x&quot;&lt;/b&gt;'));
 console.log(`\n${n} app checks passed`);

@@ -10,7 +10,7 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(path.join(out, 'fonts'), { recursive: true });
 fs.mkdirSync(path.join(out, 'vendor'), { recursive: true });
 for (const f of fs.readdirSync(path.join(src, 'vendor'))) fs.copyFileSync(path.join(src, 'vendor', f), path.join(out, 'vendor', f));
-for (const f of ['app.js', 'setup.js', 'more.js', 'app.css', 'shared.js', 'planets.js', 'fonts.css', 'web-bridge.js']) fs.copyFileSync(path.join(src, f), path.join(out, f));
+for (const f of ['app.js', 'setup.js', 'more.js', 'extra.js', 'app.css', 'shared.js', 'planets.js', 'fonts.css', 'web-bridge.js']) fs.copyFileSync(path.join(src, f), path.join(out, f));
 for (const f of fs.readdirSync(path.join(src, 'fonts'))) fs.copyFileSync(path.join(src, 'fonts', f), path.join(out, 'fonts', f));
 fs.copyFileSync(path.join(root, 'assets', 'icon.png'), path.join(out, 'icon.png'));
 fs.copyFileSync(path.join(root, 'assets', 'icon-square.png'), path.join(out, 'icon-square.png'));  // full-bleed: iPhone rounds the corners itself
@@ -32,7 +32,7 @@ html = html
 <link rel="apple-touch-icon" href="icon-square.png">`)
   .replace('<script src="shared.js"></script>', '<script src="web-bridge.js"></script>\n<script src="shared.js"></script>');
 const ver = require(path.join(root, 'package.json')).version;
-html = html.replace(/(href|src)="((?:app|setup|more|shared|planets|web-bridge|fonts)\.(?:js|css)|vendor\/qrcode\.js)"/g, (m, a, f) => `${a}="${f}?v=${ver}"`);
+html = html.replace(/(href|src)="((?:app|setup|more|extra|shared|planets|web-bridge|fonts)\.(?:js|css)|vendor\/qrcode\.js)"/g, (m, a, f) => `${a}="${f}?v=${ver}"`);
 html = html.replace('<!DOCTYPE html>', '<!DOCTYPE html>\n<!-- Built from renderer/ by scripts/build-web.js. Edit renderer/, then run: npm run web -->');
 fs.writeFileSync(path.join(out, 'index.html'), html);
 fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({

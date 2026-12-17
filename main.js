@@ -129,9 +129,15 @@ function notify(ev) {
   n.on('click', () => { showWindow(); if (win && ev.view) win.webContents.send('orrery:goto', ev.view); });
   n.show();
 }
+// 0.10: a cursor into Orrery's event log, so budget, Away and Nexus alerts (made by the service, not by
+// this poll) show up too, and nothing is announced twice.
+let evCursor = null;
 async function pollEvents() {
-  const r = await api('/api/events');
-  if (r.data) for (const ev of r.data.slice(0, 5)) notify(ev);
+  const r = await api('/api/events?since=' + (evCursor === null ? -1 : evCursor));
+  if (!r.data) return;
+  if (Array.isArray(r.data)) { for (const ev of r.data.slice(0, 5)) notify(ev); return; }   // an older core
+  if (evCursor !== null) for (const ev of (r.data.events || []).slice(-5)) notify(ev);
+  evCursor = r.data.cursor;
 }
 
 // ---------------------------------------------------------------- menu bar
@@ -153,6 +159,9 @@ async function refreshTray() {
   const set = async (a, text, dur) => { await api('/api/status', { agent: a.name, text, for: dur }); refreshTray(); if (win) win.webContents.send('orrery:refresh'); };
   const clear = async (a) => { await api('/api/clear', { agent: a.name }); refreshTray(); if (win) win.webContents.send('orrery:refresh'); };
   const dot = (a) => (a.status.kind === 'task' ? '● ' : a.status.kind === 'custom' ? '◐ ' : '○ ');
+  const aw = (await api('/api/away')).data;
+  const awayItem = aw ? { label: aw.on ? `Away mode is on (${aw.count} paused) — turn off` : 'Away mode: pause every routine', type: 'checkbox', checked: !!aw.on,
+    click: async () => { await api('/api/away', { on: !aw.on }); refreshTray(); if (win) win.webContents.send('orrery:refresh'); pollEvents(); } } : { label: 'Away mode', enabled: false };
   const items = [
     { label: r.error ? 'Orrery core isn’t running' : working.length ? `${working.length} working · ${A.length} agents` : `${A.length} agents · all quiet`, enabled: false },
     { type: 'separator' },
@@ -170,6 +179,7 @@ async function refreshTray() {
       ...PRESETS.map(([t, d]) => ({ label: `${t} (${d === 'tonight' ? 'until tonight' : d})`, click: async () => { for (const a of A) await api('/api/status', { agent: a.name, text: t, for: d }); refreshTray(); } })),
       { label: 'Clear every custom status', click: async () => { for (const a of A) await api('/api/clear', { agent: a.name }); refreshTray(); } },
     ] },
+    awayItem,
     { label: 'Restart the Hermes gateway', click: async () => { const g = await api('/api/gateway/restart', {}); notify({ title: 'Hermes gateway', body: g.data ? (g.data.message || 'Restarted') : (g.error || 'Didn’t restart'), view: 'health' }); } },
     { type: 'separator' },
     { label: 'Open Orrery', accelerator: 'CommandOrControl+O', click: showWindow },
@@ -203,6 +213,7 @@ app.whenReady().then(async () => {
   await startCore();
   if (win) win.webContents.send('orrery:ready');
   await api('/api/events');                       // first call only remembers what's there
+  await pollEvents();                             // sets the cursor
   refreshTray(); setInterval(refreshTray, 20e3);
   setInterval(pollEvents, 30e3);
 });

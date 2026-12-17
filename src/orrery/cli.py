@@ -567,6 +567,8 @@ def main(argv=None):
     p.add_argument("--version", action="version", version=f"orrery {__version__}")
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("agents", help="list agents and what they're showing").set_defaults(fn=cmd_agents)
+    from .cli_more import register as _more
+    _more(sub)
     sub.add_parser("platforms", help="every chat platform Hermes supports, and what each needs").set_defaults(fn=cmd_platforms)
     s = sub.add_parser("chat", help='message an agent: orrery chat NAME "hello"')
     s.add_argument("agent"); s.add_argument("message", nargs="+"); s.set_defaults(fn=cmd_chat)
@@ -671,7 +673,11 @@ def main(argv=None):
     args = p.parse_args(argv)
     if not getattr(args, "fn", None):
         return cmd_tui(args)
-    args.fn(args)
+    try:
+        return args.fn(args)
+    except ValueError as e:
+        print(f"orrery: {e}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

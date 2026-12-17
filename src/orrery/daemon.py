@@ -187,6 +187,8 @@ async def _run(only: Optional[list], platforms: Optional[list], once: bool) -> N
         if not once and time.time() - diag_at > 300:
             diag_at = time.time()
             await asyncio.get_running_loop().run_in_executor(None, write_diagnostics)
+        if not once:
+            await asyncio.get_running_loop().run_in_executor(None, _guards)
         store.prune_expired()
         data = store.load()
         beat = {"pid": os.getpid(), "at": time.time(), "agents": {}, "problem": problem}
@@ -241,6 +243,23 @@ async def _run(only: Optional[list], platforms: Optional[list], once: bool) -> N
         task.cancel()
     if api_srv:
         api_srv.shutdown()
+
+
+def _guards() -> None:
+    """Budget, Away schedule, Nexus alerts, then phone pushes. Never lets a problem stop the status loop."""
+    try:
+        from .guard import tick
+        tick()
+    except Exception:  # noqa: BLE001
+        log.exception("guard tick failed")
+    try:
+        from .events import collect
+        from .phone_push import pump, settings
+        if settings().get("on"):
+            collect()       # so routine and gateway news reaches the phone even with the desktop app closed
+            pump()
+    except Exception:  # noqa: BLE001
+        log.exception("phone push failed")
 
 
 def write_diagnostics() -> None:
