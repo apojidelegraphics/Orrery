@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.1 — 2026-12-17
+- The phone tab bar scrolls sideways again, in portrait and landscape (an older rule had turned that off), keeps clear of the notch, and the tab you pick slides into view.
+
 ## 0.9.0 — 2026-12-17
 - **Phone page: Tailscale is found again.** On some Macs Tailscale's command never answers when an app (not Terminal) asks, so step 2 said "install Tailscale" even when it was signed in. Orrery now:
   - asks Tailscale's own local API first, with no command;

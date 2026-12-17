@@ -631,6 +631,7 @@ document.addEventListener('click', async (e) => {
   if (nav && $('app').classList.contains('peek')) peek(false);
   if (nav) {
     document.querySelectorAll('.nav').forEach((n) => n.classList.toggle('on', n === nav));
+    if (innerWidth <= 760 && nav.scrollIntoView) nav.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
     state.view = nav.dataset.view;
     document.querySelectorAll('.view').forEach((v) => v.classList.toggle('on', v.id === 'view-' + state.view));
     loadView(state.view);

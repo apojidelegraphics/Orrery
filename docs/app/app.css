@@ -389,3 +389,12 @@ details.more{grid-column:1/-1}details.more summary{cursor:pointer;color:var(--mu
 @keyframes ncz2{0%{z-index:3}50%{z-index:0}}
 @keyframes ncs{0%{scale:1.08}50%{scale:.82}}
 .nx-stats .stat .v small{display:block;margin:4px 0 0}
+
+/* ---------- 0.9.1: the phone tab bar scrolls sideways (a later rule had switched that off), also in landscape ---------- */
+@media (max-width:760px){
+  .rail{overflow-x:auto!important;overflow-y:hidden!important;-webkit-overflow-scrolling:touch;touch-action:pan-x;overscroll-behavior-x:contain;scroll-snap-type:x proximity;
+    padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right));
+    -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 22px),transparent)}
+  .rail .nav{scroll-snap-align:start}
+  main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+}
