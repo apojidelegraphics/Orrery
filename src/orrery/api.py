@@ -682,11 +682,19 @@ def _v010_post(path: str, body: dict, phone: bool):
             from .presets import set_ring
             return 200, set_ring(str(body.get("ring", "")), (body.get("text") or "").strip() or None, int(body.get("minutes") or 0))
         if path == "/api/phone-push":
-            from .phone_push import save, send, settings
+            from .phone_push import save, send, settings, unsubscribe
             if body.get("test"):
-                ok = send("Orrery test", "Phone notifications are working.", "test")
-                return (200 if ok else 502), {"ok": ok, **settings(), **({} if ok else {"error": "Couldn't reach the ntfy server"})}
+                n = send("Orrery", "Notifications on this phone are working.", "test")
+                return (200 if n else 502), {"sent": n, **settings(), **({} if n else {"error": "No phone got it. Turn notifications on in the Orrery app on your phone first."})}
+            if "remove" in body:
+                return 200, unsubscribe(device_index=int(body["remove"]))
             return 200, save(body)
+        if path == "/api/push/subscribe":
+            from .phone_push import subscribe
+            return 200, subscribe(body.get("subscription") or {}, str(body.get("device") or ""))
+        if path == "/api/push/unsubscribe":
+            from .phone_push import unsubscribe
+            return 200, unsubscribe(str(body.get("endpoint") or ""))
     except ValueError as e:
         return 400, {"error": str(e)}
     return None

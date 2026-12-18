@@ -52,7 +52,7 @@ Orrery puts all of that in one place and lets you change it.
 - 🛰 **orrery-agent plugin:** gives agents an `orrery_status` tool, and shows tasks like *"Searching the web"* automatically while they work.
 - ◷ **Routines:** every scheduled job across every agent, with next run, last result, and whether it's gated.
 - ⇄ **Handoff board:** drag handoff cards between Open, Done and Declined (or use the menu on a phone).
-- 📲 **Phone notifications** through ntfy, plus **Nexus usage alerts** and **status presets per ring**.
+- 📲 **Phone notifications** straight from your computer (Web Push, like Nexus '28: no extra app or server), plus **Nexus usage alerts** and **status presets per ring**.
 - ♥ **Doctor:** one command to check that everything is wired up.
 - 🔒 **Private by default**
   - Tokens are read from your Hermes profiles in memory only and never printed, logged or returned.
@@ -148,7 +148,7 @@ Your key stays on your phone and only goes to your own computer. Nothing is expo
 | `orrery memory [NAME]` · `orrery memory --search WORD` | What an agent remembers · search the shared facts |
 | `orrery model NAME [MODEL]` | Show or switch an agent's model |
 | `orrery ring RING "text"\|N\|clear --minutes 60` | One status for every agent in a ring (no ring lists your presets) |
-| `orrery alerts on --messages 60` · `orrery push on` | Nexus usage alerts · phone notifications through ntfy |
+| `orrery alerts on --messages 60` · `orrery push on` | Nexus usage alerts · phone notifications (`push test` sends one) |
 | `orrery setup` | Install the plugin (`--replace-live-status`, `--service`, `--restart`, `--remove`) |
 | `orrery daemon` · `orrery serve` | Run the status sync in the foreground · local API |
 

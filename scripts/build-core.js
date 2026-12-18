@@ -8,7 +8,7 @@ const win = process.platform === 'win32';
 const py = process.env.PYTHON || (win ? 'python' : 'python3');
 const sep = ':'; // PyInstaller 6 accepts ':' on every platform
 const args = ['-m', 'PyInstaller', '--onefile', '--noconfirm', '--name', 'orrery',
-  '--collect-all', 'textual', '--collect-submodules', 'discord', '--collect-data', 'certifi', '--hidden-import', 'certifi',
+  '--collect-all', 'textual', '--collect-submodules', 'discord', '--collect-data', 'certifi', '--hidden-import', 'certifi', '--collect-submodules', 'cryptography',
   '--add-data', `${path.join(root, 'src', 'orrery', 'agent_plugin')}${sep}orrery/agent_plugin`,
   '--paths', path.join(root, 'src'), '--distpath', path.join(root, 'bin'),
   '--workpath', path.join(root, 'build', 'pyi'), '--specpath', path.join(root, 'build'),

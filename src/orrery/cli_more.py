@@ -1,6 +1,8 @@
 """Commands added in 0.10: budget, away, history, memory, model, move, ring, push, alerts."""
 from __future__ import annotations
 
+import time
+
 
 def _money(v) -> str:
     return f"${float(v or 0):.2f}"
@@ -117,9 +119,15 @@ def cmd_ring(args):
 def cmd_push(args):
     from . import phone_push
     if args.action == "test":
-        print("Sent." if phone_push.send("Orrery test", "Phone notifications are working.", "test") else "Couldn't reach the ntfy server."); return 0
-    s = phone_push.save({"on": args.action == "on"} if args.action in ("on", "off") else {"new_topic": True} if args.action == "new-topic" else {})
-    print(f"Phone notifications {'on' if s['on'] else 'off'}. In the ntfy app, subscribe to: {s['subscribe']}"); return 0
+        n = phone_push.send("Orrery", "Notifications on this phone are working.", "test")
+        print(f"Sent to {n} phone(s)." if n else "No phone got it. Open Orrery on your phone (from the Home Screen) → Settings → Turn on notifications."); return 0
+    s = phone_push.save({"on": args.action == "on"}) if args.action in ("on", "off") else phone_push.settings()
+    print(f"Phone notifications {'on' if s['on'] else 'off'} · {len(s['phones'])} phone(s)")
+    for p in s["phones"]:
+        print(f"  {p['device']} (since {time.strftime('%b %d', time.localtime(p['added'] or 0))})")
+    if not s["phones"]:
+        print("  To add a phone: open the Orrery phone app from your Home Screen → Settings → Turn on notifications on this phone.")
+    return 0
 
 
 def cmd_alerts(args):
@@ -151,8 +159,8 @@ def register(sub) -> None:
     s = sub.add_parser("ring", help="status for a whole ring: ring RING \"text\"|N|clear [--minutes 60]; no ring = list presets")
     s.add_argument("ring", nargs="?"); s.add_argument("text", nargs="*"); s.add_argument("--minutes", type=int, default=0)
     s.set_defaults(fn=cmd_ring)
-    s = sub.add_parser("push", help="phone notifications through ntfy: push [on|off|test|new-topic]")
-    s.add_argument("action", nargs="?", choices=["on", "off", "test", "new-topic"]); s.set_defaults(fn=cmd_push)
+    s = sub.add_parser("push", help="phone notifications (Web Push, like Nexus): push [on|off|test]")
+    s.add_argument("action", nargs="?", choices=["on", "off", "test"]); s.set_defaults(fn=cmd_push)
     s = sub.add_parser("alerts", help="Nexus usage alerts: alerts [on|off] [--messages 50] [--voice 30] [--axiom 20]")
     s.add_argument("action", nargs="?", choices=["on", "off"]); s.add_argument("--messages", type=int)
     s.add_argument("--voice", type=int); s.add_argument("--axiom", type=int); s.set_defaults(fn=cmd_alerts)

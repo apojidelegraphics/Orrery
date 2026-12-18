@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.1 — 2026-12-18
+- **Phone notifications work the way Nexus '28's do.** ntfy is gone. Your computer now sends Web Push notifications itself, encrypted for each phone and signed with its own key. There's no extra app, account or server.
+  - To add a phone: open the Orrery phone app from its Home Screen icon → Settings → Phone notifications → **Turn on**. On an iPhone, add Orrery to the Home Screen first.
+  - Settings on the computer lists your phones and lets you remove one, send a test, or respect quiet hours. In Terminal: `orrery push`.
+- **Fixes**
+  - Settings: the Nexus account and Notifications sections no longer disappear when the Away mode and phone sections load. Both were drawing into the same box.
+  - Cost by routine counts runs again. Newer Hermes names routine sessions differently, so the routines table said "No routine runs in the last 7 days". Runs are now matched to the routine they belong to.
+  - Memory page: clicking an agent always shows that agent. Before, a click could be ignored, or an older answer could draw over a newer one.
+  - Routines: the History, Edit, Run now and Pause buttons wrap instead of running off the edge of the table.
+  - Pages no longer skip their refresh just because a button was the last thing you clicked.
+  - Installing needs the `cryptography` library. The installer adds it, and the app build includes it.
+
 ## 0.10.0 — 2026-12-17
 - **Budget guard** (Usage page, `orrery budget`). Set a daily limit for the whole team and for any agent. Orrery warns you at 80% (or what you choose), and when an agent goes over it can pause that agent's routines until midnight. It resumes only what it paused, and you can resume early.
 - **Away mode.** One switch on the System page, in the menu bar, or `orrery away on`. It pauses every routine that's on and can set everyone's status to "Away". Turning it off brings back only what it paused, so routines you paused yourself stay paused. You can also schedule it every night (Settings → Away mode).

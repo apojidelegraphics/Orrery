@@ -450,3 +450,4 @@ details.more{grid-column:1/-1}details.more summary{cursor:pointer;color:var(--mu
 }
 .tog.only{border:0;padding:0;flex:none}
 .top .chips+.chips{margin-left:8px;flex:none}
+#routines td:last-child{white-space:normal!important;min-width:170px}#routines td:last-child .mini-b{margin:2px 2px 2px 0}

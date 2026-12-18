@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "orrery-agents"
-version = "0.10.0"
+version = "0.10.1"
 description = "Every agent, in orbit: see and steer a team of Hermes agents (statuses, routines, handoffs, health) from the terminal."
 readme = "README.md"
 license = {text = "MIT"}
@@ -21,7 +21,7 @@ classifiers = [
   "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
 ]
-dependencies = ["textual>=0.58", "rich>=13", "certifi>=2023.7"]
+dependencies = ["textual>=0.58", "rich>=13", "certifi>=2023.7", "cryptography>=41"]
 
 [project.urls]
 Homepage = "https://apojidelegraphics.github.io/orrery/"

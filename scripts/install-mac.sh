@@ -13,10 +13,10 @@ if [ ! -x bin/orrery ] || [ -n "$(find src pyproject.toml -newer bin/orrery -typ
   echo "▸ Building the Orrery engine (one or two minutes the first time)…"
   # a private build environment inside the repo, so nothing touches your system Python
   [ -x "$VENV/bin/python" ] || "$BASE_PY" -m venv "$VENV"
-  if ! "$VENV/bin/python" -c "import PyInstaller, discord, certifi, textual" 2>/dev/null; then
+  if ! "$VENV/bin/python" -c "import PyInstaller, discord, certifi, textual, cryptography" 2>/dev/null; then
     echo "  installing build tools for $("$VENV/bin/python" --version 2>&1)…"
     "$VENV/bin/python" -m pip install --quiet --upgrade pip
-    "$VENV/bin/python" -m pip install --quiet "discord.py>=2.3" "textual>=0.58" "rich>=13" certifi pyinstaller
+    "$VENV/bin/python" -m pip install --quiet "discord.py>=2.3" "textual>=0.58" "rich>=13" certifi "cryptography>=41" pyinstaller
   fi
   PYTHON="$VENV/bin/python" node scripts/build-core.js
 fi

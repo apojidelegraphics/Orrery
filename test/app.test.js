@@ -93,7 +93,7 @@ t('0.8: menu bar, notifications and chat are wired up', () => {
 });
 t('0.10: budget, away, history, memory, models, board, ring presets and alerts are wired up', () => {
   const html = fs.readFileSync(path.join(root, 'renderer/index.html'), 'utf8');
-  for (const id of ['away-chip', 'budget', 'nexus-alerts', 'ring-presets', 'settings-more', 'memory']) assert.ok(html.includes(`id="${id}"`), id);
+  for (const id of ['away-chip', 'budget', 'nexus-alerts', 'ring-presets', 'settings-v10', 'memory']) assert.ok(html.includes(`id="${id}"`), id);
   assert.ok(/data-view="memory"/.test(html) && /extra\.js/.test(html));
   const x = fs.readFileSync(path.join(root, 'renderer/extra.js'), 'utf8');
   for (const api of ['/api/budget', '/api/away', '/api/routine/history', '/api/memory', '/api/models', '/api/handoffs/move', '/api/status/ring', '/api/nexus-alerts', '/api/phone-push']) assert.ok(x.includes(api), api);

@@ -151,3 +151,57 @@ def test_old_undated_log_lines_dont_count(home):
     assert checkups._recent_log_lines("Resource deadlock avoided") == []
     (home / "logs" / "z.log").write_text(f"{now} WARNING Resource deadlock avoided\n")
     assert len(checkups._recent_log_lines("Resource deadlock avoided")) == 1
+
+
+def test_web_push_encrypts_for_the_phone_only(home, monkeypatch):
+    """Round trip: what Orrery sends, the phone's keys (and only those) can open (RFC 8291 aes128gcm)."""
+    import base64, json as _j, os
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    from orrery import phone_push as pp
+    b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+    ua = ec.generate_private_key(ec.SECP256R1())
+    ua_pub = ua.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    auth = os.urandom(16)
+    sub = {"endpoint": "https://web.push.apple.com/abc", "keys": {"p256dh": b64(ua_pub), "auth": b64(auth)}}
+    blob = pp._encrypt(sub, b'{"title":"hi"}')
+    salt, rs, idlen = blob[:16], blob[16:20], blob[20]
+    as_pub = blob[21:21 + idlen]; ct = blob[21 + idlen:]
+    shared = ua.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), as_pub))
+    ikm = HKDF(hashes.SHA256(), 32, auth, b"WebPush: info\x00" + ua_pub + as_pub).derive(shared)
+    cek = HKDF(hashes.SHA256(), 16, salt, b"Content-Encoding: aes128gcm\x00").derive(ikm)
+    nonce = HKDF(hashes.SHA256(), 12, salt, b"Content-Encoding: nonce\x00").derive(ikm)
+    assert AESGCM(cek).decrypt(nonce, ct, None) == b'{"title":"hi"}\x02'
+    # VAPID: signed by this computer's key, for the push service's origin
+    hdr = pp._vapid(sub["endpoint"])
+    jwt = hdr.split("t=")[1].split(",")[0]
+    claims = _j.loads(base64.urlsafe_b64decode(jwt.split(".")[1] + "=="))
+    assert claims["aud"] == "https://web.push.apple.com" and claims["sub"].startswith("https://")
+    assert (home.parent / ".hermes").exists()
+    # subscribe, send (faked network), forget a phone that unsubscribed
+    pp.subscribe(sub, "iPhone")
+    assert pp.settings()["phones"][0]["device"] == "iPhone"
+    monkeypatch.setattr(pp, "_post", lambda s, d, u=False: 410)
+    assert pp.send("x", "y") == 0 and pp.phones() == []
+
+
+def test_costs_match_new_style_cron_sessions(home):
+    """Newer Hermes names routine sessions local-… with source='cron': they're matched to the run they fall in."""
+    from datetime import datetime as _dt
+    from orrery import usage
+    a = home / "profiles" / "atlas"
+    t = time.time() - 7200
+    iso = lambda x: _dt.fromtimestamp(x).astimezone().isoformat()
+    con = sqlite3.connect(a / "cron" / "executions.db")
+    con.execute("create table executions (job_id text, status text, claimed_at text, started_at text, finished_at text, error text, delivery_outcome text, scheduled_instant text)")
+    con.execute("insert into executions values ('j1','completed',?,?,?,null,'delivered',?)", (iso(t), iso(t), iso(t + 60), iso(t)))
+    con.commit(); con.close()
+    s = sqlite3.connect(a / "state.db")
+    s.execute("create table sessions (id text, source text, started_at real, last_activity_at real, input_tokens int, output_tokens int, estimated_cost_usd real)")
+    s.execute("insert into sessions values ('local-abc','cron',?,?,1000,200,0.05)", (t + 2, t + 50))
+    s.execute("insert into sessions values ('local-def','discord',?,?,500,100,0.01)", (t + 300, t + 400))
+    s.commit(); s.close()
+    c = usage.costs(7)
+    assert [(j["id"], j["runs"], j["tokens"]) for j in c["routines"]] == [("j1", 1, 1200)]

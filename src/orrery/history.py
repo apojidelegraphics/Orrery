@@ -119,3 +119,27 @@ def output(agent: str, job_id: str, run: str) -> dict:
     if not p.is_file():
         raise ValueError("no such run")
     return {"run": run, "text": _response(p.read_text(encoding="utf-8", errors="replace"))[:40000]}
+
+
+def cron_windows(agent, since: float) -> list:
+    """[(job_id, start, end)] for every run Hermes recorded since `since` (epoch seconds), newest last.
+    Newer Hermes names routine sessions local-…, so costs match a session to the run it falls inside."""
+    out = []
+    with snapshot(agent.home / "cron" / "executions.db") as con:
+        if con is None:
+            return out
+        try:
+            for jid, s, f in con.execute("SELECT job_id, started_at, finished_at FROM executions WHERE started_at IS NOT NULL"):
+                st, fi = _when(s), _when(f)
+                if st and st.timestamp() >= since - 3600:
+                    out.append((jid, st.timestamp(), (fi or st).timestamp()))
+        except Exception:  # noqa: BLE001
+            return []
+    return sorted(out, key=lambda x: x[1])
+
+
+def job_at(windows: list, t: float):
+    for jid, st, fi in windows:
+        if st - 90 <= t <= fi + 30:
+            return jid
+    return None

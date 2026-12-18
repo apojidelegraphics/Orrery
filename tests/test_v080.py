@@ -77,7 +77,7 @@ def test_cost_by_routine_reads_cron_session_ids(hermes, monkeypatch):
     con.execute("CREATE TABLE sessions (id TEXT, source TEXT, started_at REAL, last_activity_at REAL, ended_at REAL, input_tokens INT, output_tokens INT, estimated_cost_usd REAL, actual_cost_usd REAL, model TEXT)")
     now = time.time()
     for i, (sid, tok, cost) in enumerate([("cron_abc_20261215_070000", 1000, .1), ("cron_abc_20261214_070000", 3000, .3), ("20261215_chat", 500, .05)]):
-        con.execute("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?,?,?)", (sid, "cron", now - 3600 * (i + 1), now - 3600 * (i + 1), None, tok, 0, cost, None, "m"))
+        con.execute("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?,?,?)", (sid, "cron" if sid.startswith("cron_") else "discord", now - 3600 * (i + 1), now - 3600 * (i + 1), None, tok, 0, cost, None, "m"))
     con.commit(); con.close()
     c = usage.costs(7)
     j = c["routines"][0]

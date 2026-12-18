@@ -120,6 +120,7 @@ def costs(days: int = 7) -> dict:
     total = {"tokens": 0, "cost": 0.0, "prev_tokens": 0, "prev_cost": 0.0}
     for a in discover():
         ag = by_agent.setdefault(a.name, {"agent": a.name, "tokens": 0, "cost": 0.0, "sessions": 0, "routine_tokens": 0, "routine_cost": 0.0})
+        windows = None
         for r in _rows(a, prev):
             t, n, c = float(r.get("t") or 0), _tok(r), _cost(r)
             if t < since:
@@ -132,9 +133,16 @@ def costs(days: int = 7) -> dict:
             ag["cost"] += c
             ag["sessions"] += 1
             jid = job_of(r.get("id"))
-            if jid:
+            if not jid and r.get("source") == "cron":
+                if windows is None:
+                    from .history import cron_windows
+                    windows = cron_windows(a, since)
+                from .history import job_at
+                jid = job_at(windows, float(r.get("started_at") or t))
+            if jid or r.get("source") == "cron":
                 ag["routine_tokens"] += n
                 ag["routine_cost"] += c
+            if jid:
                 j = by_job.setdefault((a.name, jid), {"agent": a.name, "id": jid, "name": names.get((a.name, jid), jid),
                                                       "runs": 0, "tokens": 0, "cost": 0.0, "last": 0})
                 j["runs"] += 1

@@ -5,7 +5,7 @@
   const money = (v) => '$' + Number(v || 0).toFixed(2);
   const cap = (n) => (n ? n[0].toUpperCase() + n.slice(1) : '');
   const isDemo = () => !!(state.coreInfo && state.coreInfo.core === 'demo');
-  const busy = (id) => document.activeElement && document.activeElement.closest && document.activeElement.closest('#' + id);
+  const busy = (id) => { const a = document.activeElement; return !!(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a.closest('#' + id)); };   // typing pauses a redraw; a clicked button doesn't
   const pct = (a, b) => (b ? Math.min(100, (a / b) * 100) : 0);
   const barColor = (p) => (p >= 100 ? 'var(--red)' : p >= 80 ? 'var(--brass)' : 'var(--green)');
   const fmtSecs = (s) => (s == null ? '—' : s < 90 ? s + 's' : Math.round(s / 60) + 'm');
@@ -62,7 +62,7 @@
     document.activeElement.blur(); nexusAlerts();
   }
   async function settingsMore() {
-    const el = $('settings-more'); if (!el || busy('settings-more')) return;
+    const el = $('settings-v10'); if (!el || busy('settings-v10')) return;
     try { [X.away, X.push] = await Promise.all([call('/api/away'), call('/api/phone-push')]); } catch (_) { el.innerHTML = ''; return; }
     const a = X.away, s = a.schedule, p = X.push;
     el.innerHTML = `<div class="lh" style="margin:22px 4px 8px">Away mode</div><div class="glass setbox">
@@ -70,12 +70,45 @@
       <div class="setrow"><span>From</span><input class="input sm" type="time" id="aw-start" value="${S.esc(s.start)}"><span>to</span><input class="input sm" type="time" id="aw-end" value="${S.esc(s.end)}"></div>
       <div class="setrow"><div><b>Set everyone’s status while away</b></div><input class="input" id="aw-status" maxlength="80" value="${S.esc(a.status)}" style="max-width:220px"><label class="tog only"><input type="checkbox" id="aw-setst"${a.set_status ? ' checked' : ''}><span></span></label></div>
       <div class="setrow"><span class="grow"></span><button class="b b1 sm" id="aw-save">Save</button></div></div>
-      <div class="lh" style="margin:22px 4px 8px">Phone notifications</div><div class="glass setbox">
-      <div class="setrow"><div><b>Push to my phone</b><div class="sub2">Uses the free <a data-open="https://ntfy.sh">ntfy</a> app. Install it, tap +, and subscribe to the topic below. It works even when Orrery’s window is closed.</div></div><label class="tog only"><input type="checkbox" id="pp-on"${p.on ? ' checked' : ''}><span></span></label></div>
-      <div class="setrow"><code class="pp-topic">${S.esc(p.subscribe)}</code><button class="mini-b" id="pp-copy">Copy</button><button class="mini-b" id="pp-new" title="Anyone who knows the old topic stops getting your notifications">New topic</button></div>
-      <div class="setrow"><label><input type="checkbox" id="pp-quiet"${p.quiet ? ' checked' : ''}> Respect quiet hours</label><span class="grow"></span><button class="b b2 sm" id="pp-test">Send a test</button><button class="b b1 sm" id="pp-save">Save</button></div>
-      <div class="sub2" style="margin-top:6px">The topic name is random, so only you can find it. Your own ntfy server works too: <code>orrery push</code> in the terminal.</div></div>`;
+      <div class="lh" style="margin:22px 4px 8px">Phone notifications</div><div class="glass setbox" id="pp-box">${pushBox(p)}</div>`;
   }
+  // ---- phone notifications: Web Push from this computer, like Nexus '28 (no extra app, no server)
+  const web = () => !!(state.coreInfo && state.coreInfo.web);
+  const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const standalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const mine = () => { try { return localStorage.getItem('orrery.push') || ''; } catch (_) { return ''; } };
+  function pushBox(p) {
+    const list = (p.phones || []).map((d, i) => `<div class="setrow"><span class="pdot"></span><div><b>${S.esc(d.device)}</b><div class="sub2">since ${d.added ? new Date(d.added * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '—'}</div></div><button class="mini-b" data-pprm="${i}">Remove</button></div>`).join('');
+    if (!p.ready) return '<div class="setrow"><div><b>Phone notifications need an update</b><div class="sub2">This copy of Orrery is missing its encryption library. Run the update again (npm run install-app).</div></div></div>';
+    let here = '';
+    if (web()) {
+      here = !canPush() || (ios() && !standalone())
+        ? `<div class="setrow"><div><b>Add Orrery to your Home Screen first</b><div class="sub2">${ios() ? 'In Safari tap Share → Add to Home Screen, then open Orrery from there and come back here.' : 'This browser can’t show notifications from a web app.'} That’s how iPhones allow notifications from web apps.</div></div></div>`
+        : `<div class="setrow"><div><b>${mine() ? 'This phone gets notifications' : 'Get notifications on this phone'}</b><div class="sub2">Your computer sends them itself, encrypted for this phone only. Nothing goes through another app or server.</div></div>${mine() ? '<button class="b b2 sm" id="pp-off">Turn off here</button>' : '<button class="b b1 sm" id="pp-here">Turn on</button>'}</div>`;
+    }
+    return `${here}
+      <div class="setrow"><div><b>Push to my phones</b><div class="sub2">${web() ? 'Routine results, budget and Away alerts, Nexus alerts and gateway problems.' : 'Routine results, budget and Away alerts, Nexus alerts and gateway problems, even when Orrery’s window is closed. To add a phone: open the Orrery phone app from its Home Screen icon → Settings → Turn on.'}</div></div><label class="tog only"><input type="checkbox" id="pp-on"${p.on ? ' checked' : ''}><span></span></label></div>
+      ${list || '<div class="setrow"><span class="sub2">No phones yet.</span></div>'}
+      <div class="setrow"><label><input type="checkbox" id="pp-quiet"${p.quiet ? ' checked' : ''}> Respect quiet hours</label><span class="grow"></span><button class="b b2 sm" id="pp-test"${(p.phones || []).length ? '' : ' disabled'}>Send a test</button><button class="b b1 sm" id="pp-save">Save</button></div>`;
+  }
+  const b64u = (s) => { const b = atob((s + '='.repeat((4 - (s.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
+  async function pushHere(on) {
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+      if (!on) { const sub = await reg.pushManager.getSubscription(); if (sub) { await call('/api/push/unsubscribe', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); } try { localStorage.removeItem('orrery.push'); } catch (_) {} toast('Turned off on this phone'); return settingsMore(); }
+      if ((await Notification.requestPermission()) !== 'granted') return toast('Notifications are off for Orrery in Settings → Notifications');
+      const P = X.push || await call('/api/phone-push');
+      let sub = await reg.pushManager.getSubscription();
+      if (sub && mine() && mine() !== P.key) { await sub.unsubscribe(); sub = null; }
+      sub = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(P.key) });
+      const device = /iPad/.test(navigator.userAgent) ? 'iPad' : /iPhone/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android phone' : 'Browser';
+      await call('/api/push/subscribe', { subscription: sub.toJSON(), device });
+      try { localStorage.setItem('orrery.push', P.key); } catch (_) {}
+      toast('Notifications are on for this phone'); settingsMore();
+    } catch (e) { toast('Couldn’t turn on notifications: ' + e.message); }
+  }
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'goto') { const v = (e.data.url.split('#')[1] || ''); if (v) goView(v); } });
 
   // ================================================================ run history (Routines)
   function addHistoryButtons() {
@@ -106,14 +139,16 @@
 
   // ================================================================ memory
   async function memory() {
-    const el = $('memory'); if (!el || busy('memory')) return;
+    const el = $('memory'); if (!el || (document.activeElement && document.activeElement.id === 'mem-q')) return;   // only typing pauses it; a clicked agent button has focus too
     if (!X.mem.list) { try { X.mem.list = (await call('/api/memory')).agents; } catch (e) { el.innerHTML = `<div class="empty">${S.esc(e.message)}</div>`; return; } }
     if (!X.mem.agent) X.mem.agent = '_shared';
+    const ask = X.mem.agent, n = (X.mem.req = (X.mem.req || 0) + 1);
+    if (X.mem.agent !== '_shared' && (!X.mem.data || X.mem.data.name !== ask)) { X.mem.data = { name: ask, files: [], loading: true }; drawMemory(); }
     try {
-      if (X.mem.agent === '_shared') X.mem.facts = await call('/api/memory/facts?q=' + encodeURIComponent(X.mem.q || ''));
-      else X.mem.data = await call('/api/memory?agent=' + encodeURIComponent(X.mem.agent));
+      if (ask === '_shared') { const f = await call('/api/memory/facts?q=' + encodeURIComponent(X.mem.q || '')); if (n === X.mem.req) X.mem.facts = f; }
+      else { const d = await call('/api/memory?agent=' + encodeURIComponent(ask)); if (n === X.mem.req) X.mem.data = d; }
     } catch (e) { toast('Error: ' + e.message); }
-    drawMemory();
+    if (n === X.mem.req && X.mem.agent === ask) drawMemory();   // a slower, older answer never draws over a newer click
   }
   function drawMemory() {
     const el = $('memory'), L = X.mem.list || [], cur = X.mem.agent;
@@ -125,7 +160,7 @@
         <div class="facts">${F.facts.map((f) => `<div class="fact"><span class="fcat c-${S.esc(f.category)}">${S.esc(f.category)}</span><div>${S.esc(f.text)}${f.tags ? `<div class="sub2">${S.esc(f.tags.replace(/^keywords:\s*/, ''))}</div>` : ''}</div><span class="ftrust" title="How sure the team is">${Math.round(f.trust * 100)}%</span></div>`).join('') || `<div class="empty">${F.db ? 'Nothing matches.' : 'No shared memory store found.'}</div>`}</div>`;
     } else {
       const D = X.mem.data || { files: [] };
-      main = D.files.map((f) => `<div class="memfile"><div class="lh">${S.esc(f.what)} <span class="sub2">· ${S.esc(f.name)} · ${ago(f.updated)}</span></div>${f.entries.map((e) => `<div class="mement">${S.esc(e)}</div>`).join('')}</div>`).join('') || `<div class="empty">${S.esc(D.title || cap(cur))} hasn’t saved any memories yet.</div>`;
+      main = D.loading ? '<div class="empty">Loading…</div>' : D.files.map((f) => `<div class="memfile"><div class="lh">${S.esc(f.what)} <span class="sub2">· ${S.esc(f.name)} · ${ago(f.updated)}</span></div>${f.entries.map((e) => `<div class="mement">${S.esc(e)}</div>`).join('')}</div>`).join('') || `<div class="empty">${S.esc(D.title || cap(cur))} hasn’t saved any memories yet.</div>`;
     }
     el.innerHTML = `<div class="chatwrap">${side}<div class="chatmain glass memmain">${main}<div class="sub2 chatnote">Read-only. Agents add and change these themselves.</div></div></div>`;
   }
@@ -202,9 +237,10 @@
     if (t.id === 'rp-add') { const v = $('rp-newtext').value.trim(); if (v) savePresets(X.presets.presets.concat([{ text: v, minutes: +$('rp-newmin').value }])); return; }
     if (t.id === 'aw-save') return call('/api/away', { schedule: { on: $('aw-sch').checked, start: $('aw-start').value, end: $('aw-end').value }, status: $('aw-status').value, set_status: $('aw-setst').checked }).then(() => { toast('Away mode saved'); document.activeElement.blur(); settingsMore(); loadAway(); }).catch((er) => toast('Error: ' + er.message));
     if (t.id === 'pp-save') return call('/api/phone-push', { on: $('pp-on').checked, quiet: $('pp-quiet').checked }).then(() => { toast('Saved'); document.activeElement.blur(); settingsMore(); }).catch((er) => toast('Error: ' + er.message));
-    if (t.id === 'pp-new') return call('/api/phone-push', { new_topic: true }).then(() => { toast('New topic: subscribe to it in ntfy'); settingsMore(); });
-    if (t.id === 'pp-test') return call('/api/phone-push', { test: true }).then(() => toast('Sent. Check your phone.')).catch((er) => toast(er.message));
-    if (t.id === 'pp-copy') { const v = X.push && X.push.subscribe; if (v && navigator.clipboard) navigator.clipboard.writeText(v).then(() => toast('Copied')); }
+    if (t.id === 'pp-here') return pushHere(true);
+    if (t.id === 'pp-off') return pushHere(false);
+    if (t.dataset.pprm !== undefined) return call('/api/phone-push', { remove: +t.dataset.pprm }).then(() => { toast('Removed'); settingsMore(); });
+    if (t.id === 'pp-test') return call('/api/phone-push', { test: true }).then((r) => toast(`Sent to ${r.sent} phone(s)`)).catch((er) => toast(er.message));
   });
   document.addEventListener('change', (e) => {
     const t = e.target;
