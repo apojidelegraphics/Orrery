@@ -124,7 +124,9 @@
     try { [V.flags, V.conflicts] = await Promise.all([call('/api/memory/flags'), V.conflicts ? Promise.resolve(V.conflicts) : call('/api/memory/conflicts')]); } catch (_) { return; }
     const box = document.querySelector('.memmain');
     if (!box || box.querySelector('.mconf')) return;
-    if (V.conflicts.length) box.insertAdjacentHTML('afterbegin', `<details class="mconf"><summary>${V.conflicts.length} pair${V.conflicts.length === 1 ? '' : 's'} of facts may disagree</summary>${V.conflicts.map((c) => `<div class="mc-pair"><div><span class="sub2">#${c.a.id}</span> ${S.esc(c.a.text)}</div><div><span class="sub2">#${c.b.id}</span> ${S.esc(c.b.text)}</div><div class="sub2">Differ on: ${c.differs.map(S.esc).join(', ')} <button class="mini-b" data-mflag="${c.a.id}" data-mk="outdated">#${c.a.id} is outdated</button> <button class="mini-b" data-mflag="${c.b.id}" data-mk="outdated">#${c.b.id} is outdated</button></div></div>`).join('')}</details>`);
+    if (V.conflicts.length) box.insertAdjacentHTML('afterbegin', `<details class="mconf"${V.mconfOpen ? ' open' : ''}><summary>${V.conflicts.length} pair${V.conflicts.length === 1 ? '' : 's'} of facts may disagree</summary>${V.conflicts.map((c) => `<div class="mc-pair"><div><span class="sub2">#${c.a.id}</span> ${S.esc(c.a.text)}</div><div><span class="sub2">#${c.b.id}</span> ${S.esc(c.b.text)}</div><div class="sub2">Differ on: ${c.differs.map(S.esc).join(', ')} <button class="mini-b" data-mflag="${c.a.id}" data-mk="outdated">#${c.a.id} is outdated</button> <button class="mini-b" data-mflag="${c.b.id}" data-mk="outdated">#${c.b.id} is outdated</button></div></div>`).join('')}</details>`);
+    // 1.0.1: the Memory page redraws every few seconds; remember whether this was open so it doesn't snap shut
+    const mc = box.querySelector('.mconf'); if (mc) mc.addEventListener('toggle', () => { V.mconfOpen = mc.open; });
     const facts = (window.OrreryExtra.X.mem.facts || {}).facts || [];
     box.querySelectorAll('.fact').forEach((row, i) => {
       const f = facts[i]; if (!f || row.querySelector('.fflag')) return;

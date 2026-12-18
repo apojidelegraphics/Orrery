@@ -394,14 +394,14 @@ class OrreryApp(App):
             lab, col = KIND[st.kind]
             at.add_row(Text(a.title, style=f"bold {color_for(i)}"), " ".join(SHORT.get(p, p) for p in a.platforms),
                        Text(lab, style=col), st.text, human_left(st.until) if st.kind == "custom" and st.until else "")
-        from .info import deliver_label
+        from .info import deliver_label, routine_ok, status_words
         rt = self.query_one("#rttable", DataTable)
         rt.clear()
         self._routines = routines()
         for r in self._routines:
             rt.add_row(r.next_run.strftime("%a %H:%M") if r.next_run and r.enabled else Text("paused", style=DIM),
                        r.agent, r.name + (" (gated)" if r.gated else ""), r.schedule,
-                       Text(r.last_status or "not run yet", style=MINT if r.last_status == "ok" else (AMBER if r.last_status else DIM)),
+                       Text(status_words(r.last_status) or "not run yet", style=MINT if routine_ok(r.last_status) else (AMBER if r.last_status else DIM)),   # 1.0.1
                        deliver_label(r.deliver))
         ht = self.query_one("#hotable", DataTable)
         ht.clear()

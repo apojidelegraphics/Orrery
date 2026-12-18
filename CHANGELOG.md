@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.1 — 2026-12-18
+Fixes from the screenshots.
+- **Display board:** the orbit looks like the app's now. Every agent sits on its own ring (Auto agents too, where the app puts them, not all on the outer ring), with the sun's rays, "YOU", moving ring marks and a starry sky.
+- **Settings → Display board:** the QR code is a small square next to the link instead of filling the page, and "Open the board" is readable (it was blue on gold).
+- **Memory:** "1 pair of facts may disagree" stays open while the page refreshes, so the "#… is outdated" buttons can be pressed. On a phone, facts use the whole width with Wrong and Outdated under them.
+- **System on a phone:** Away mode and the platform chips sit side by side, the Tokens today note wraps instead of "24% of daily l…", and the Ask Orrery pill fits the screen without touching the ring names.
+- **Agents:** the ring chip on each agent card is a pill like the model and platform chips. On a phone, "Add a new agent" is a compact card without the button you can't use there, and its little planet stays on its ring.
+- **`orrery routines` and the terminal app:** a routine whose last run was "delivery_queued" shows in green as "done · handed to the gateway to send", the same as the app.
+
 ## 1.0.0 — 2026-12-18
 **Orrery 1.0.** Everything from 0.1 to 0.11 is now one release you can count on. From here, versions go 1.0 → 1.9 → 2.0: the middle number never goes past 9.
 - **Display board on GitHub Pages.** The company board is a web page (`…/Orrery/app/display.html`) and no longer a page inside the app. It now has the orbit: your agents circle you as planets on your rings, with the same planets as the app, and working agents move faster and pulse. You set it up under Settings → Display board, with on/off, the name on the board, show costs, the link and QR code, Open the board, and New link.

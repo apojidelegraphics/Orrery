@@ -521,3 +521,26 @@ body.dsp-page{margin:0;min-height:100vh;background:radial-gradient(ellipse at 20
 .crow.askrow .memicon{width:26px;height:26px}
 .mtag-big{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line2);border-radius:99px;font-size:12px;color:var(--text)}.mtag-big:hover{border-color:var(--brass)}
 .rp-model{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;color:var(--mute)}
+/* 1.0.1 phone fixes */
+@media (max-width:760px){
+  .fact{grid-template-columns:1fr auto!important}.fact .fcat{grid-column:1/-1}.fact .fflag{grid-column:1/-1;flex-wrap:wrap}
+}
+
+/* 1.0.1: the little planet on "Add a new agent" rides its ring on every browser (one path, no separate x/y animations) */
+.nc-art .pl{left:50%;top:50%;margin:-8px;translate:none;scale:none;animation:ncell 9s linear infinite}
+@keyframes ncell{0.00%{transform:translate(54.0px,0.0px) scale(0.84);z-index:0}6.25%{transform:translate(49.9px,9.6px) scale(1.08);z-index:3}12.50%{transform:translate(38.2px,17.7px) scale(1.08);z-index:3}18.75%{transform:translate(20.7px,23.1px) scale(1.08);z-index:3}25.00%{transform:translate(0.0px,25.0px) scale(1.08);z-index:3}31.25%{transform:translate(-20.7px,23.1px) scale(1.08);z-index:3}37.50%{transform:translate(-38.2px,17.7px) scale(1.08);z-index:3}43.75%{transform:translate(-49.9px,9.6px) scale(1.08);z-index:3}50.00%{transform:translate(-54.0px,0.0px) scale(1.08);z-index:3}56.25%{transform:translate(-49.9px,-9.6px) scale(0.84);z-index:0}62.50%{transform:translate(-38.2px,-17.7px) scale(0.84);z-index:0}68.75%{transform:translate(-20.7px,-23.1px) scale(0.84);z-index:0}75.00%{transform:translate(-0.0px,-25.0px) scale(0.84);z-index:0}81.25%{transform:translate(20.7px,-23.1px) scale(0.84);z-index:0}87.50%{transform:translate(38.2px,-17.7px) scale(0.84);z-index:0}93.75%{transform:translate(49.9px,-9.6px) scale(0.84);z-index:0}100.00%{transform:translate(54.0px,-0.0px) scale(0.84);z-index:0}}
+@media (max-width:760px){.newcard{flex-direction:row;align-items:center;gap:16px;padding:16px}.nc-art{transform:scale(.7);margin:-16px -20px -16px -16px}.newcard h3{font-size:24px}.newcard .b:disabled{display:none}}
+/* 1.0.1: display board settings: a small QR next to the link, readable "Open the board" */
+.setrow>.ds-qr{flex:0 0 140px;width:140px;min-width:0}.ds-link>div:last-child{min-width:0}
+.b1[data-open],.b.b1[data-open]{color:#1a1408}
+/* 1.0.1 phone: Away mode and the platform chips sit on one line; small notes under big numbers wrap instead of "…";
+   the Ask pill fits the screen and keeps clear of the ring names */
+@media (max-width:760px){
+  .top>div:first-child{width:100%}
+  .top .chips,.top .chips+.chips{width:auto;margin-left:0;flex:none;justify-content:flex-start}
+  .stat .v{white-space:normal}.stat .v small{display:block;margin:2px 0 0;white-space:normal}
+  .askpill{width:100%;max-width:100%;box-sizing:border-box;margin:12px 0 22px}
+  .askpill input{font-size:13px}
+}
+/* 1.0.1: the agent card's model / platform / auto ring chips match */
+.fcard .meta{align-items:center}.fcard .meta .ring-l{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border:1px dashed var(--line2);border-radius:99px;font-size:12px;color:var(--mute)}

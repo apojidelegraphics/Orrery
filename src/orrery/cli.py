@@ -116,7 +116,7 @@ def cmd_task(args):
 
 
 def cmd_routines(args):
-    from .info import deliver_label, routine_action, routines
+    from .info import deliver_label, routine_action, routine_ok, routines, status_words
     if args.action:
         if not args.agent or not args.id:
             con.print("[red]Usage: orrery routines run|pause|resume AGENT ROUTINE_ID[/]  (IDs: orrery routines --ids)")
@@ -131,7 +131,8 @@ def cmd_routines(args):
         t.add_column(c)
     for r in routines():
         nxt = r.next_run.strftime("%a %H:%M") if r.next_run else "—"
-        last = f"[{'#7fe0c2' if r.last_status == 'ok' else '#ffbf69'}]{r.last_status or 'not run yet'}[/]" if r.last_status else "[#6f7690]not run yet[/]"
+        # 1.0.1: delivery_queued is a good run too (green), shown in plain words
+        last = f"[{'#7fe0c2' if routine_ok(r.last_status) else '#ffbf69'}]{status_words(r.last_status)}[/]" if r.last_status else "[#6f7690]not run yet[/]"
         name = r.name + (" [#6f7690](gated)[/]" if r.gated else "")
         row = [nxt if r.enabled else "[#505874]paused[/]", r.agent, name, r.schedule, last, deliver_label(r.deliver)]
         if args.ids:

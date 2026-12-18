@@ -21,24 +21,29 @@
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     const A = d.agents || [], TILT = 0.42, cx = W / 2, cy = H / 2 + 4, rx = Math.min(W * 0.46, (H * 0.36) / TILT);
-    const rings = (d.rings && d.rings.length) ? d.rings : SH.DEFAULT_RINGS, NR = rings.length, orbit = d.orbit || {};
-    const placed = new Set(Object.values(orbit).flat());
-    rings.forEach((rg, k) => {
-      const R = rx * SH.ringRadius(k, NR);
-      ctx.strokeStyle = 'rgba(143,184,255,.13)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(cx, cy, R, R * TILT, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = 'rgba(139,146,168,.5)'; ctx.font = '600 10px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(rg.name || '').toUpperCase(), cx, cy - R * TILT - 7);
+    const RL = (d.rings && d.rings.length) ? d.rings : SH.DEFAULT_RINGS, NR = RL.length, orbit = d.orbit || {};
+    // 1.0.1: the same sky as the app: stars, a soft nebula, rings with moving tick marks
+    if (!ORB.stars || ORB.sw !== W || ORB.sh !== H) { ORB.sw = W; ORB.sh = H; ORB.stars = Array.from({ length: Math.round(W * H / 5200) }, (_, k) => ({ x: (Math.sin(k * 12.9898) * 43758.5453 % 1 + 1) % 1 * W, y: (Math.sin(k * 78.233) * 12543.123 % 1 + 1) % 1 * H, r: .4 + (k % 7) / 9, p: k * 1.7 })); }
+    ORB.stars.forEach((st) => { ctx.fillStyle = `rgba(255,245,225,${.18 + .3 * (Math.sin(t / 1800 + st.p) + 1) / 2})`; ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, 7); ctx.fill(); });
+    const neb = ctx.createRadialGradient(cx, cy, 0, cx, cy, rx * 1.1);
+    neb.addColorStop(0, 'rgba(120,110,200,.10)'); neb.addColorStop(.5, 'rgba(60,90,170,.05)'); neb.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = neb; ctx.fillRect(0, 0, W, H);
+    RL.forEach((rg, k) => {
+      const a = rx * SH.ringRadius(k, NR), b = a * TILT, spd = SH.ringSpeed(k, NR);
+      const lg = ctx.createLinearGradient(cx - a, 0, cx + a, 0);
+      lg.addColorStop(0, 'rgba(160,180,235,.06)'); lg.addColorStop(.5, 'rgba(190,205,245,.30)'); lg.addColorStop(1, 'rgba(160,180,235,.06)');
+      ctx.strokeStyle = lg; ctx.lineWidth = 1.2; ctx.setLineDash(k === 1 ? [2, 6] : []); ctx.beginPath(); ctx.ellipse(cx, cy, a, b, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      for (let m = 0; m < 36; m++) { const ang = m / 36 * Math.PI * 2 + t * spd * .35; ctx.fillStyle = `rgba(200,212,250,${.08 + .18 * (Math.sin(ang) + 1) / 2})`; ctx.beginPath(); ctx.arc(cx + a * Math.cos(ang), cy + b * Math.sin(ang), .9, 0, 7); ctx.fill(); }
+      ctx.fillStyle = 'rgba(139,146,168,.55)'; ctx.font = '600 10px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(rg.name || '').toUpperCase(), cx, cy - b - 8);
     });
+    // every agent on the ring the app puts it on (rings you set, and "Auto" the same way the app picks)
+    const ringsOf = A.map((a, i) => SH.ringFor(i, A.length, orbit, a.name, RL));
     const P = [];
-    rings.forEach((rg, k) => {
-      let names = (orbit[rg.id] || []).filter((n) => A.some((a) => a.name === n));
-      if (k === NR - 1) names = names.concat(A.map((a) => a.name).filter((n) => !placed.has(n)));
-      const R = rx * SH.ringRadius(k, NR), sp = SH.ringSpeed(k, NR);
-      names.forEach((n, j) => {
-        const i = A.findIndex((a) => a.name === n), a = A[i];
-        const ang = (j / Math.max(1, names.length)) * Math.PI * 2 + t * sp * (a.working ? 2.2 : 1) + k * 0.7;
-        const x = cx + R * Math.cos(ang), y = cy + R * TILT * Math.sin(ang), depth = (Math.sin(ang) + 1) / 2;
-        P.push({ a, i, R, ang, x, y, r: Math.max(9, rx * 0.045) * (0.78 + depth * 0.4), depth });
-      });
+    A.forEach((a, i) => {
+      const k = ringsOf[i], R = rx * SH.ringRadius(k, NR), sp = SH.ringSpeed(k, NR);
+      const mates = SH.ringOrder(A.filter((_, j) => ringsOf[j] === k).map((b) => b.name), orbit[(RL[k] || {}).id]), j = mates.indexOf(a.name);
+      const ang = (j / Math.max(1, mates.length)) * Math.PI * 2 + k * 1.1 + t * sp * (a.working ? 1.8 : 1);
+      const x = cx + R * Math.cos(ang), y = cy + R * TILT * Math.sin(ang), depth = (Math.sin(ang) + 1) / 2;
+      P.push({ a, i, R, ang, x, y, r: Math.max(10, Math.min(40, rx * 0.06)) * (0.72 + depth * 0.42) * (k === 0 ? 1.12 : k === NR - 1 && NR > 1 ? .9 : 1), depth });
     });
     const one = (q) => {
       const { a, i, R, ang, x, y, r } = q;
@@ -55,12 +60,17 @@
       ctx.shadowBlur = 0;
     };
     P.filter((q) => q.y < cy).sort((m, n) => m.y - n.y).forEach(one);
-    const sunR = Math.max(18, Math.min(48, rx * 0.075)), pulse = 1 + Math.sin(t / 1400) * 0.04;
-    const cor = ctx.createRadialGradient(cx, cy, sunR * 0.5, cx, cy, sunR * 4 * pulse);
+    const sunR = Math.max(20, Math.min(52, rx * 0.075)), pulse = 1 + Math.sin(t / 1400) * 0.04;
+    const cor = ctx.createRadialGradient(cx, cy, sunR * 0.5, cx, cy, sunR * 4.2 * pulse);
     cor.addColorStop(0, 'rgba(255,226,160,.55)'); cor.addColorStop(0.25, 'rgba(255,200,120,.18)'); cor.addColorStop(1, 'rgba(255,190,110,0)');
-    ctx.fillStyle = cor; ctx.beginPath(); ctx.arc(cx, cy, sunR * 4 * pulse, 0, 7); ctx.fill();
-    const sg = ctx.createRadialGradient(cx - sunR * 0.3, cy - sunR * 0.3, sunR * 0.1, cx, cy, sunR);
-    sg.addColorStop(0, '#fff6d8'); sg.addColorStop(0.5, '#ffd27a'); sg.addColorStop(1, '#e08a2c'); ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(cx, cy, sunR, 0, 7); ctx.fill();
+    ctx.fillStyle = cor; ctx.beginPath(); ctx.arc(cx, cy, sunR * 4.2 * pulse, 0, 7); ctx.fill();
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(t / 16000);
+    for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, l = k % 2 ? 1.55 : 1.9; ctx.strokeStyle = 'rgba(255,222,160,.22)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(Math.cos(a) * sunR * 1.25, Math.sin(a) * sunR * 1.25); ctx.lineTo(Math.cos(a) * sunR * l, Math.sin(a) * sunR * l); ctx.stroke(); }
+    ctx.restore(); ctx.lineCap = 'butt';
+    const sg = ctx.createRadialGradient(cx - sunR * .25, cy - sunR * .3, sunR * .1, cx, cy, sunR);
+    sg.addColorStop(0, '#fffaf0'); sg.addColorStop(.35, '#fbe6b8'); sg.addColorStop(.75, '#e9c27c'); sg.addColorStop(1, '#b8873f');
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(cx, cy, sunR, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(139,146,168,.9)'; ctx.font = '600 10px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Y O U', cx, cy + sunR * 1.9 + 14);
     P.filter((q) => q.y >= cy).sort((m, n) => m.y - n.y).forEach(one);
   }
 
