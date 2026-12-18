@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.0 — 2026-12-18
+- **Ask Orrery** (new page, `orrery ask "…"`): ask about your setup, like "why did the brief fail?" or "who spent the most this week?". One of your agents answers in Hermes' one-shot mode (pick which one; Haymitch by default). Orrery sends it a summary of your costs, routine runs and errors, health scores, check-ups, budget and recent log errors. It never sends tokens, .env files, personas or chats. You need no new key; it runs on your Hermes plan.
+- **Routine chains** (Routines → Chains, `orrery chain`): "after Boggs' System check → run Caesar's Morning headlines", if it worked, if it failed, or always. Orrery watches Hermes' run log and starts the second routine with `hermes cron run`. The second routine's own schedule is paused while the chain exists, and you get it back when you remove the chain. Loops are refused, and run history marks runs that a chain started.
+- **Health page, rebuilt.** It now shows a team health score, routine runs that worked over the last 7 days, and errors in Hermes' log today. Each agent gets a card with a 0–100 score and the reasons (failed runs, errors today, a lost connection, budget, being quiet for days). The score also shows in each agent's panel, and `orrery health` prints it. The "old live-status plugin" rows are gone; Orrery still warns you if that plugin is actually switched on.
+- **Snapshots** (Health → Snapshots, `orrery snapshot`): each one saves every agent's config, persona, routines, memory notes and skills, plus Orrery's settings, and never tokens or .env files. One is taken automatically every day, and before every restore. You can see what changed since a snapshot and restore it with one click.
+- **Memory tools:** mark a shared fact as Wrong or Outdated. Orrery doesn't edit the team's memory itself; it sends the fix to Plutarch as a handoff card. A "may disagree" list shows pairs of facts about the same thing with different numbers or dates.
+- **Inbox** (new page): what people said to your bots on Discord and Telegram in the last 3 days, showing whether each one got an answer. You can reply as that agent's bot (`hermes send`, after you confirm) or hand a message off to another agent.
+- **Display mode** (new page): a live board for a TV, second screen or the team, showing who's working, today's numbers, what's coming up and what just ran, each agent's health, and activity. Use Full screen to fill the screen. **Share this board** makes a read-only display link: it can only read the board, and you can turn it off or replace it any time.
+- **Fixes**
+  - A routine whose last run says "delivery_queued" no longer counts as failed. It ran fine, and the gateway sends the result. It now shows as "done · handed to the gateway to send".
+  - The Routines buttons sit in a neat row with even gaps.
+  - Settings: About is now at the very bottom, under every section.
+
 ## 0.10.1 — 2026-12-18
 - **Phone notifications work the way Nexus '28's do.** ntfy is gone. Your computer now sends Web Push notifications itself, encrypted for each phone and signed with its own key. There's no extra app, account or server.
   - To add a phone: open the Orrery phone app from its Home Screen icon → Settings → Phone notifications → **Turn on**. On an iPhone, add Orrery to the Home Screen first.

@@ -286,6 +286,16 @@ def tick(force: bool = False) -> None:
         return
     st["tick"] = time.time()
     _save_state(st)
+    try:
+        from .chains import tick as chain_tick
+        chain_tick()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from .snapshots import daily
+        daily()
+    except Exception:  # noqa: BLE001
+        pass
     for f in (_away_tick, _budget_tick, _nexus_tick):
         st = _state()
         try:

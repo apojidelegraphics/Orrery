@@ -103,6 +103,14 @@ def runs(agent: str, job_id: str, limit: int = 20) -> dict:
                              "seconds": None, "status": "completed", "error": None, "delivered": None,
                              "tokens": None, "cost": None, "output": p.stem,
                              "preview": _response(p.read_text(encoding="utf-8", errors="replace"))[:240]})
+    try:
+        from .chains import started_by
+        marks = started_by(a.name, job_id)
+    except Exception:  # noqa: BLE001
+        marks = []
+    for r in rows:
+        st0 = _when(r["started"])
+        r["chained"] = bool(st0 and any(0 <= st0.timestamp() - m <= 600 for m in marks))
     done = [r for r in rows if r["status"] == "completed"]
     secs = [r["seconds"] for r in rows if r["seconds"]]
     return {"agent": a.name, "id": job_id, "runs": rows,

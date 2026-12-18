@@ -9,6 +9,7 @@ from __future__ import annotations
 import time
 from datetime import datetime
 
+from .info import routine_ok
 from . import __version__, store
 from .agents import discover
 from .info import routines
@@ -39,7 +40,7 @@ def summary() -> dict:
                        "kind": st.kind, "status": _short(st.text), "tokens": int((use["agents"].get(a.name) or {}).get("today", 0)),
                        "next": {"name": _short(nxt.name, 40), "at": nxt.next_run.isoformat()} if nxt else None})
     upcoming = sorted((r for r in rs if r.enabled and r.next_run and r.next_run >= now), key=lambda r: r.next_run)[:6]
-    failed = [r for r in rs if r.enabled and r.last_status and r.last_status not in ("ok", "success")]
+    failed = [r for r in rs if r.enabled and not routine_ok(r.last_status)]
     try:
         from .info import gateway
         gw = gateway().get("online")

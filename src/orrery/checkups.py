@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from .info import routine_ok
 from .agents import discover, find
 from .paths import hermes_home, orrery_home
 from .util import find_exe, read_env
@@ -125,7 +126,7 @@ def run(force: bool = False) -> List[dict]:
     try:
         from .info import routines
         for r in routines(agents):
-            if r.enabled and r.last_status and r.last_status not in ("ok", "success", "skipped", "running"):
+            if r.enabled and not routine_ok(r.last_status):
                 out.append(_p(f"routine-{r.agent}-{r.id}", "warn", f"{r.agent}: routine “{r.name}” didn't finish last time",
                               f"Last result: {r.last_status}" + (f" ({r.last_run:%a %H:%M})" if r.last_run else ""),
                               {"action": "run_routine", "label": "Run it again", "args": {"agent": r.agent, "id": r.id}}))

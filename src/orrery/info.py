@@ -152,6 +152,21 @@ def hermes_cmd(agent: Agent, *args: str, timeout: int = 60):
     return r.returncode == 0, (msg[-1][:300] if msg else ("done" if r.returncode == 0 else "failed"))
 
 
+OK_STATUSES = {"", "ok", "success", "completed", "skipped", "running", "claimed", "delivered", "delivery_queued", "queued"}
+STATUS_WORDS = {"delivery_queued": "done · handed to the gateway to send", "delivery_failed": "done · couldn't send",
+                "ok": "ok", "error": "error", "skipped": "skipped", "missed": "missed"}
+
+
+def routine_ok(status) -> bool:
+    """Did the last run work? `delivery_queued` means it ran and the gateway sends the result: not a failure."""
+    return str(status or "").lower() in OK_STATUSES
+
+
+def status_words(status) -> str:
+    s = str(status or "")
+    return STATUS_WORDS.get(s, s.replace("_", " "))
+
+
 def routine_action(agent: Agent, job_id: str, action: str):
     if action not in ("run", "pause", "resume"):
         raise ValueError("action must be run, pause or resume")
@@ -336,10 +351,6 @@ def health() -> List[Check]:
                             "the older live-status plugin, not Orrery — run: orrery setup --replace-live-status"))
     elif b and b["alive"]:
         checks.append(Check("Who controls statuses", True, "Orrery"))
-    for a in agents:
-        if (a.home / "plugins" / "live-status").is_dir():
-            checks.append(Check(f"{a.name}: old live-status plugin", None,
-                                "present — fine if disabled; if it's on, it fights Orrery over the status"))
     if b and b.get("alive"):
         ag = b.get("agents") or {}
         dc = [n for n, a in ag.items() if "discord" in (a.get("platforms") or [])]

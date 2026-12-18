@@ -9,6 +9,7 @@ import time
 from datetime import datetime
 from typing import List
 
+from .info import routine_ok
 from .info import config
 from .paths import state_dir
 from .util import read_json, write_json
@@ -80,7 +81,7 @@ def collect(first: bool = False) -> List[dict]:
         key = f"{r.agent}/{r.id}"
         stamp = r.last_run.isoformat() if r.last_run else ""
         if stamp and runs.get(key) != stamp and not first:
-            ok = r.last_status in ("ok", "success", "skipped", "")
+            ok = routine_ok(r.last_status)
             j = spend.get((r.agent, r.id)) or {}
             if ok and p["routine_done"]:
                 events.append({"kind": "routine_done", "title": f"{r.agent.title()} finished “{r.name}”",

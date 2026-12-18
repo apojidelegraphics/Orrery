@@ -13,6 +13,7 @@ from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from .info import routine_ok, status_words
 from . import __version__, store
 from .agents import discover, find
 from .durations import human_left, parse_until
@@ -262,13 +263,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"off": True, "version": __version__})
             from .widget import summary as _wsum
             return self._send(200, _wsum())
+        if path == "/api/display" and "dk=" in (urlparse(self.path).query or ""):   # the read-only display link
+            from .display import key_ok, summary as dsum
+            dk = parse_qs(urlparse(self.path).query).get("dk", [""])[0]
+            return self._send(200, dsum()) if key_ok(dk) else self._send(401, {"error": "This display link was turned off or replaced"})
         if not self._authed():
             return
         if path == "/api/agents":
             return self._send(200, _agents_payload())
         if path == "/api/routines":
             from .info import deliver_label
-            return self._send(200, [{**asdict(r), "deliver_label": deliver_label(r.deliver)} for r in routines()])
+            return self._send(200, [{**asdict(r), "deliver_label": deliver_label(r.deliver), "ok": routine_ok(r.last_status), "status_label": status_words(r.last_status)} for r in routines()])
         if path == "/api/handoffs":
             return self._send(200, [{**asdict(h), "path": str(h.path)} for h in handoffs()])
         if path == "/api/health":
@@ -367,8 +372,8 @@ class Handler(BaseHTTPRequestHandler):
                 if c >= 5:
                     alerts.append(f"{n}: Hermes restarted its Discord connection {c} times today")
             for r in rs:
-                if r.enabled and r.last_status and r.last_status not in ("ok", "success", "skipped"):
-                    alerts.append(f"{r.agent}: routine \u201c{r.name}\u201d last run {r.last_status}")
+                if r.enabled and not routine_ok(r.last_status):
+                    alerts.append(f"{r.agent}: routine \u201c{r.name}\u201d last run {status_words(r.last_status)}")
             return self._send(200, {"version": __version__, "platforms": plats,
                                     "daemon": bool(b and b.get("alive")), "daemon_problem": daemon_problem(),
                                     "legacy_live_status": legacy_active(),
@@ -644,6 +649,36 @@ def _v010_get(path: str, q: dict):
         if path == "/api/phone-push":
             from .phone_push import settings
             return 200, settings()
+        if path == "/api/health-scores":
+            from .healthscore import scores
+            return 200, scores(force=q.get("force") == "1")
+        if path == "/api/ask":
+            from .ask import history
+            return 200, history()
+        if path == "/api/chains":
+            from .chains import chains, log_items
+            return 200, {"chains": chains(), "log": log_items()[-30:]}
+        if path == "/api/memory/conflicts":
+            from .memory_view import conflicts
+            return 200, conflicts()
+        if path == "/api/memory/flags":
+            from .memory_view import flags
+            return 200, flags()
+        if path == "/api/inbox":
+            from .inbox import conversations
+            return 200, conversations(int(q.get("hours") or 72))
+        if path == "/api/snapshots":
+            from .snapshots import list_all
+            return 200, list_all()
+        if path == "/api/snapshots/changes":
+            from .snapshots import changes
+            return 200, changes(q.get("name", ""))
+        if path == "/api/display":
+            from .display import summary as dsum
+            return 200, dsum()
+        if path == "/api/display/settings":
+            from .display import settings as dset
+            return 200, dset()
         if path == "/api/events/recent":
             from .events import recent
             return 200, recent(int(q.get("n") or 30))
@@ -689,6 +724,53 @@ def _v010_post(path: str, body: dict, phone: bool):
             if "remove" in body:
                 return 200, unsubscribe(device_index=int(body["remove"]))
             return 200, save(body)
+        if path == "/api/ask":
+            from .ask import ask, set_agent
+            if body.get("agent"):
+                set_agent(str(body["agent"]))
+            if body.get("q"):
+                return 200, ask(str(body["q"]))
+            from .ask import history
+            return 200, history()
+        if path == "/api/ask/clear":
+            from .ask import clear, history
+            clear()
+            return 200, history()
+        if path == "/api/chains":
+            from .chains import add, chains
+            add(str(body.get("after_agent", "")), str(body.get("after_job", "")), str(body.get("then_agent", "")),
+                str(body.get("then_job", "")), str(body.get("when", "ok")))
+            return 200, {"chains": chains()}
+        if path == "/api/chains/remove":
+            from .chains import chains, remove
+            remove(str(body.get("id", "")))
+            return 200, {"chains": chains()}
+        if path == "/api/memory/flag":
+            from .memory_view import flag_fact
+            return 200, flag_fact(int(body.get("id") or 0), str(body.get("kind", "")), str(body.get("note") or ""), str(body.get("to") or "plutarch"))
+        if path == "/api/inbox/reply":
+            from .inbox import reply
+            return 200, {"ok": reply(str(body.get("agent", "")), str(body.get("platform", "")), str(body.get("chat_id", "")),
+                                     str(body.get("thread_id") or ""), str(body.get("text") or ""))}
+        if path == "/api/inbox/handoff":
+            from .inbox import hand_off
+            return 200, {"id": hand_off(str(body.get("agent", "")), str(body.get("to", "")), str(body.get("message") or ""),
+                                        str(body.get("where") or ""), str(body.get("note") or ""))}
+        if path == "/api/snapshots":
+            from .snapshots import take
+            return 200, take(str(body.get("note") or ""))
+        if path in ("/api/snapshots/restore", "/api/snapshots/delete", "/api/display/settings") and phone:
+            return 403, {"error": "Do this on your computer"}
+        if path == "/api/snapshots/restore":
+            from .snapshots import restore
+            return 200, restore(str(body.get("name", "")), body.get("only") or None)
+        if path == "/api/snapshots/delete":
+            from .snapshots import delete, list_all
+            delete(str(body.get("name", "")))
+            return 200, list_all()
+        if path == "/api/display/settings":
+            from .display import save as dsave
+            return 200, dsave(body)
         if path == "/api/push/subscribe":
             from .phone_push import subscribe
             return 200, subscribe(body.get("subscription") or {}, str(body.get("device") or ""))

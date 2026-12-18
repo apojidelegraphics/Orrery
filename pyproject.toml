@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "orrery-agents"
-version = "0.10.1"
+version = "0.11.0"
 description = "Every agent, in orbit: see and steer a team of Hermes agents (statuses, routines, handoffs, health) from the terminal."
 readme = "README.md"
 license = {text = "MIT"}

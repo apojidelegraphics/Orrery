@@ -101,3 +101,74 @@ def facts(q: str = "", category: str = "", agent: str = "", limit: int = 200) ->
         except Exception:  # noqa: BLE001
             pass
     return out
+
+
+# ---------------------------------------------------------------- tools (0.11)
+def _flags_path():
+    from .paths import state_dir
+    return state_dir() / "memory_flags.json"
+
+
+def flags() -> dict:
+    from .util import read_json
+    return read_json(_flags_path(), default=None) or {}
+
+
+def flag_fact(fact_id: int, kind: str, note: str = "", to: str = "plutarch") -> dict:
+    """Mark a shared fact wrong or outdated. Orrery never edits Hermes' memory itself: it hands the fix to your
+    memory agent (Plutarch by default) as a handoff card, the way your agents pass work to each other."""
+    import time as _t
+    from .info import handoffs_dir
+    from .util import write_json
+    if kind not in ("wrong", "outdated", "duplicate", "ok"):
+        raise ValueError("kind must be wrong, outdated, duplicate or ok")
+    f = next((x for x in facts(limit=5000)["facts"] if x["id"] == int(fact_id)), None)
+    if not f:
+        raise ValueError("no such fact")
+    fl = flags()
+    if kind == "ok":
+        fl.pop(str(fact_id), None)
+        write_json(_flags_path(), fl)
+        return {"id": fact_id, "flag": None}
+    card = None
+    d = handoffs_dir()
+    agent = find(to)
+    if d and agent:
+        d.mkdir(parents=True, exist_ok=True)
+        name = f"H-{_t.strftime('%Y%m%d-%H%M%S')}-lucas-to-{agent.name}.md"
+        what = {"wrong": "is wrong", "outdated": "is out of date", "duplicate": "repeats another fact"}[kind]
+        body = (f"---\ntype: handoff\nfrom: lucas\nto: {agent.name}\nstatus: open\nrequested_by: lucas\ncreated: {_t.strftime('%Y-%m-%d %H:%M')}\n"
+                f"source: orrery-memory\n---\n## Task\nShared memory fact #{fact_id} {what}. Fix it in the Holographic memory "
+                f"(correct it, mark it ended, or merge it), then note what you changed below.\n\n**The fact:** {f['text'][:1500]}\n"
+                + (f"\n**Lucas says:** {note.strip()[:1500]}\n" if note and note.strip() else "") + "\n## Result\n(to be filled in by the receiving agent)\n")
+        (d / name).write_text(body, encoding="utf-8")
+        card = name[:-3]
+    fl[str(fact_id)] = {"kind": kind, "note": note[:500], "at": _t.time(), "card": card, "to": agent.name if agent else None}
+    write_json(_flags_path(), fl)
+    return {"id": fact_id, "flag": fl[str(fact_id)]}
+
+
+_STOP = set("the a an and or of to in on for is was are be it its this that with at by from as not no but has have had will "
+            "lucas his he him so if then than into about after before".split())
+
+
+def conflicts(limit: int = 12) -> List[dict]:
+    """Pairs of facts about the same thing that may disagree: lots of shared words, different numbers or dates."""
+    F = facts(limit=2000)["facts"]
+    toks = []
+    for f in F:
+        words = {w for w in re.findall(r"[a-z][a-z0-9'.-]{2,}", f["text"].lower()) if w not in _STOP}
+        nums = set(re.findall(r"\b\d[\d.:/-]*\b", f["text"]))
+        toks.append((f, words, nums))
+    out = []
+    for i in range(len(toks)):
+        fa, wa, na = toks[i]
+        for j in range(i + 1, len(toks)):
+            fb, wb, nb = toks[j]
+            if not wa or not wb:
+                continue
+            sim = len(wa & wb) / max(1, min(len(wa), len(wb)))
+            if sim >= 0.55 and na and nb and na != nb:
+                out.append({"a": fa, "b": fb, "similar": round(sim, 2), "differs": sorted((na ^ nb))[:6]})
+    out.sort(key=lambda x: -x["similar"])
+    return out[:limit]

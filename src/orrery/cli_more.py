@@ -139,7 +139,53 @@ def cmd_alerts(args):
     return 0
 
 
+def cmd_ask(args):
+    from .ask import ask
+    r = ask(" ".join(args.question))
+    print(r["items"][-1]["a"]); return 0
+
+
+def cmd_health(args):
+    from .healthscore import scores
+    for n, v in sorted(scores(force=True).items(), key=lambda kv: kv[1]["score"]):
+        print(f"  {v['score']:>3}  {n:<10} {'; '.join(v['why'])}")
+    return 0
+
+
+def cmd_chain(args):
+    from . import chains
+    if args.action == "add":
+        a, b = args.after.split("/", 1), args.then.split("/", 1)
+        chains.add(a[0], a[1], b[0], b[1], args.when)
+    elif args.action == "rm":
+        chains.remove(args.after)
+    for x in chains.chains():
+        print(f"  {x['id']}  {x['after']['agent']}/{x['after_name']} → ({x['when_label']}) → {x['then']['agent']}/{x['then_name']}")
+    return 0
+
+
+def cmd_snapshot(args):
+    from . import snapshots
+    if args.action == "take":
+        print("Took", snapshots.take(" ".join(args.rest))["name"])
+    elif args.action == "restore" and args.rest:
+        r = snapshots.restore(args.rest[0])
+        print(f"Restored {len(r['restored'])} file(s); the way things were is saved as {r['backup']}. {r['note']}")
+    else:
+        for x in snapshots.list_all():
+            print(f"  {x['name']}  {'auto ' if x['auto'] else ''}{x['note']}  {x['files']} files")
+    return 0
+
+
 def register(sub) -> None:
+    s = sub.add_parser("ask", help='ask Orrery about your setup: ask "why did the brief fail?"')
+    s.add_argument("question", nargs="+"); s.set_defaults(fn=cmd_ask)
+    sub.add_parser("health", help="a 0–100 health score per agent, with the reasons").set_defaults(fn=cmd_health)
+    s = sub.add_parser("chain", help="routine chains: chain [add AGENT/JOB AGENT/JOB --when ok|failed|always | rm ID]")
+    s.add_argument("action", nargs="?", choices=["add", "rm"]); s.add_argument("after", nargs="?"); s.add_argument("then", nargs="?")
+    s.add_argument("--when", default="ok", choices=["ok", "failed", "always"]); s.set_defaults(fn=cmd_chain)
+    s = sub.add_parser("snapshot", help="snapshots: snapshot [take NOTE | restore NAME]")
+    s.add_argument("action", nargs="?", choices=["take", "restore"]); s.add_argument("rest", nargs="*"); s.set_defaults(fn=cmd_snapshot)
     s = sub.add_parser("budget", help="daily spending limit: budget [on|off|resume] [--team 5] [--agent beetee=2]")
     s.add_argument("action", nargs="?", choices=["on", "off", "resume"]); s.add_argument("--team", type=float)
     s.add_argument("--agent", action="append"); s.add_argument("--warn", type=int); s.set_defaults(fn=cmd_budget)

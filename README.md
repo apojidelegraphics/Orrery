@@ -43,6 +43,8 @@ Orrery puts all of that in one place and lets you change it.
 - 🌙 **Real online / idle:** statuses go out through each agent's own Discord connection inside Hermes, so the idle moon works and there's only one bot session.
 - 💸 **Budget guard and Away mode:** daily spending limits that warn you and can pause an agent's routines when it goes over, and one switch (or a nightly schedule) that pauses every routine and brings back only what it paused.
 - 🧠 **Memory viewer, run history and a model switcher:** read what each agent remembers and the team's shared facts, see every past run of a routine (time, result, cost, what it said), and switch an agent's model in two clicks.
+- ✦ **Ask Orrery, chains, health scores and snapshots:** ask about your setup in plain words, chain routines ("after this, run that"), see a 0–100 health score for every agent, and save or restore your agents' setup.
+- 📺 **Inbox and Display mode:** every message to your bots in one list (reply or hand off), and a live board for a TV or the team, with a read-only share link.
 - 💬 **Chat with any agent**, see **cost by agent and routine**, and **make or edit routines** right in the app.
 - 🔔 **Notifications and a menu-bar icon:** Orrery tells you when a routine finishes or fails, the gateway stops, or a handoff is waiting for you. The menu bar shows who's working and sets quick statuses.
 - 🩺 **Health check-ups** catch stale folder paths, blocked background jobs, shared bot tokens and more, with one-click fixes.
@@ -148,6 +150,9 @@ Your key stays on your phone and only goes to your own computer. Nothing is expo
 | `orrery memory [NAME]` · `orrery memory --search WORD` | What an agent remembers · search the shared facts |
 | `orrery model NAME [MODEL]` | Show or switch an agent's model |
 | `orrery ring RING "text"\|N\|clear --minutes 60` | One status for every agent in a ring (no ring lists your presets) |
+| `orrery ask "why did the brief fail?"` · `orrery health` | Ask Orrery · health score per agent |
+| `orrery chain add boggs/ID caesar/ID --when ok` | Run one routine after another (`chain` lists, `chain rm ID`) |
+| `orrery snapshot` · `snapshot take` · `snapshot restore NAME` | Saved copies of your agents' setup |
 | `orrery alerts on --messages 60` · `orrery push on` | Nexus usage alerts · phone notifications (`push test` sends one) |
 | `orrery setup` | Install the plugin (`--replace-live-status`, `--service`, `--restart`, `--remove`) |
 | `orrery daemon` · `orrery serve` | Run the status sync in the foreground · local API |
