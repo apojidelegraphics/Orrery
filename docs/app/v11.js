@@ -72,31 +72,51 @@
     snapshots();
   }
 
-  // ================================================================ Ask Orrery
+  // ================================================================ Ask Orrery (inside Chat)
   const IDEAS = ['Why did the last routine fail?', 'Who spent the most this week, and on what?', 'Is anything broken right now?', 'Which agent should I check on first?'];
   async function ask(force) {
-    const el = $('ask'); if (!el || (!force && typing('ask'))) return;
-    if (!V.ask || force) { try { V.ask = await call('/api/ask'); } catch (e) { el.innerHTML = `<div class="empty">${S.esc(e.message)}</div>`; return; } }
+    if (!V.ask || force) { try { V.ask = await call('/api/ask'); } catch (e) { V.ask = { agent: '', items: [], error: e.message }; } }
     drawAsk();
   }
+  function askRow() {
+    const list = document.querySelector('#chat .chatlist'); if (!list) return;
+    let row = list.querySelector('.askrow');
+    if (!row) { list.insertAdjacentHTML('afterbegin', '<button class="crow askrow" data-askmode="1"><span class="memicon">✦</span><span><b>Ask Orrery</b><small>about your agents, costs and runs</small></span></button>'); row = list.querySelector('.askrow'); }
+    row.classList.toggle('on', !!V.askMode);
+    if (V.askMode) list.querySelectorAll('.crow:not(.askrow).on').forEach((c) => c.classList.remove('on'));
+  }
   function drawAsk() {
-    const el = $('ask'), A = V.ask || { items: [] }, keep = $('ask-in') ? $('ask-in').value : '';
-    el.innerHTML = `<div class="chatmain glass askmain">
-      <div class="chath"><span class="memicon">✦</span><div><b>Ask Orrery</b><div class="sub2">Answers from your costs, routine runs, errors, health and check-ups. Asked through <select class="sel ask-ag" id="ask-agent"${isDemo() ? ' disabled' : ''}>${state.agents.map((a) => `<option value="${S.esc(a.name)}"${a.name === A.agent ? ' selected' : ''}>${S.esc(a.title)}</option>`).join('')}</select> on your Hermes plan.</div></div><span class="grow"></span>${A.items.length ? '<button class="mini-b" id="ask-clear">Clear</button>' : ''}</div>
+    askRow();
+    const main = document.querySelector('#chat .chatmain'); if (!main || !V.askMode) return;
+    const A = V.ask || { items: [] }, keep = $('ask-in') ? $('ask-in').value : '';
+    V.drawing = true;
+    main.classList.add('askmain');
+    main.innerHTML = `<div class="chath"><span class="memicon">✦</span><div><b>Ask Orrery</b><div class="sub2">Answers from your costs, routine runs, errors, health and check-ups, through <select class="sel ask-ag" id="ask-agent"${isDemo() ? ' disabled' : ''}>${state.agents.map((a) => `<option value="${S.esc(a.name)}"${a.name === A.agent ? ' selected' : ''}>${S.esc(a.title)}</option>`).join('')}</select> on your Hermes plan.</div></div><span class="grow"></span>${A.items.length ? '<button class="mini-b" id="ask-clear">Clear</button>' : ''}</div>
       <div class="msgs" id="ask-msgs">${A.items.map((m) => `<div class="msg me"><div class="bub">${S.esc(m.q)}</div></div><div class="msg ${m.ok ? '' : 'err'}"><div class="bub">${md(m.a)}</div><div class="mt">${S.esc(title(m.agent))} · ${m.seconds}s${m.tokens ? ' · ' + fmtTok(m.tokens) + ' tokens' : ''}</div></div>`).join('')
         || `<div class="ask-ideas">${IDEAS.map((q) => `<button class="chip2" data-askq="${S.esc(q)}">${S.esc(q)}</button>`).join('')}</div>`}
-        ${V.askBusy ? `<div class="msg"><div class="bub typing"><i></i><i></i><i></i></div><div class="mt">${S.esc(title(A.agent))} is looking through your data…</div></div>` : ''}</div>
-      <div class="composer"><textarea class="input" id="ask-in" rows="2" placeholder="Ask about your agents, routines, costs or errors…"${V.askBusy || isDemo() ? ' disabled' : ''}></textarea><button class="b b1" id="ask-send"${V.askBusy || isDemo() ? ' disabled' : ''}>Ask</button></div></div>`;
+        ${V.askBusy ? `<div class="msg me"><div class="bub">${S.esc(V.askBusy)}</div></div><div class="msg"><div class="bub typing"><i></i><i></i><i></i></div><div class="mt">${S.esc(title(A.agent))} is looking through your data…</div></div>` : ''}</div>
+      <div class="composer"><textarea class="input" id="ask-in" rows="2" placeholder="Ask about your agents, routines, costs or errors… (Enter to ask)"${V.askBusy || isDemo() ? ' disabled' : ''}></textarea><button class="b b1" id="ask-send"${V.askBusy || isDemo() ? ' disabled' : ''}>Ask</button></div>
+      <div class="sub2 chatnote">Read-only: Orrery tells the agent to answer from this data and not to run anything.</div>`;
+    V.drawing = false;
     if ($('ask-in')) $('ask-in').value = keep;
     const m = $('ask-msgs'); if (m) m.scrollTop = m.scrollHeight;
   }
   async function sendAsk(q) {
     q = (q || ($('ask-in') && $('ask-in').value) || '').trim(); if (!q || V.askBusy) return;
-    V.askBusy = true; V.ask = V.ask || { items: [] }; V.ask.items = V.ask.items.concat([{ q, a: '…', ok: true, agent: V.ask.agent, seconds: 0 }]); drawAsk();
-    V.ask.items.pop();
-    try { V.ask = await call('/api/ask', { q }); } catch (e) { V.ask.items.push({ q, a: e.message, ok: false, agent: V.ask.agent, seconds: 0 }); }
-    V.askBusy = false; if ($('ask-in')) $('ask-in').value = ''; drawAsk();
+    V.askMode = true; V.askBusy = q; if ($('ask-in')) $('ask-in').value = ''; drawAsk();
+    try { V.ask = await call('/api/ask', { q }); } catch (e) { V.ask = V.ask || { items: [] }; V.ask.items.push({ q, a: e.message, ok: false, agent: V.ask.agent, seconds: 0 }); }
+    V.askBusy = false; drawAsk();
   }
+  function openAsk(q) {
+    V.askMode = true; goView('chat');
+    setTimeout(async () => { if (!V.ask) await ask(true); else drawAsk(); if (q) sendAsk(q); }, 150);
+  }
+  // more.js redraws the chat on its own; put Ask back each time it does
+  const chatEl = $('chat');
+  if (chatEl && window.MutationObserver) new MutationObserver(() => { if (V.drawing) return; const main = chatEl.querySelector('.chatmain'); if (!chatEl.querySelector('.askrow') || (V.askMode && main && !main.classList.contains('askmain'))) { if (V.askMode) drawAsk(); else askRow(); } }).observe(chatEl, { childList: true });
+  document.addEventListener('click', (e) => { const c = e.target.closest && e.target.closest('[data-chat]'); if (c) { V.askMode = false; const m = document.querySelector('#chat .chatmain'); if (m) m.classList.remove('askmain'); } }, true);
+  const pill = $('askpill');
+  if (pill) pill.addEventListener('submit', (e) => { e.preventDefault(); const v = $('askpill-in').value.trim(); if (!v) return openAsk(); $('askpill-in').value = ''; openAsk(v); });
 
   // ================================================================ memory tools
   async function memoryTools() {
@@ -135,22 +155,20 @@
     el.dataset.list = '1'; V.inboxList = L;
   }
 
-  // ================================================================ display
-  async function displayView() {
-    const el = $('display'); if (!el) return;
-    let d; try { d = await call('/api/display'); } catch (e) { d = { error: e.message }; }
-    window.OrreryDisplay.render(el, d);
-    displaySettings();
-  }
+  // ================================================================ display board (lives on GitHub Pages; share settings here)
+  const BOARD = 'https://apojidelegraphics.github.io/Orrery/app/display.html';
   async function displaySettings() {
-    const el = $('display-share'); if (!el || isWeb() || typing('display-share')) { if (el && isWeb()) el.innerHTML = ''; return; }
+    const el = $('settings-display'); if (!el) return;
+    if (isWeb()) { el.innerHTML = ''; return; }
+    if (typing('settings-display')) return;
     try { [V.dset, state.phone] = await Promise.all([call('/api/display/settings'), state.phone ? Promise.resolve(state.phone) : call('/api/phone').catch(() => null)]); } catch (_) { return; }
     const s = V.dset, ph = state.phone || {};
-    const link = s.shared && ph.url ? `https://apojidelegraphics.github.io/Orrery/app/display.html#server=${encodeURIComponent(ph.url)}&dk=${encodeURIComponent(s.key)}` : '';
+    const link = s.shared && ph.url ? `${BOARD}#server=${encodeURIComponent(ph.url)}&dk=${encodeURIComponent(s.key)}` : '';
     let qr = ''; if (link && window.qrcode) { try { const q = window.qrcode(0, 'M'); q.addData(link); q.make(); qr = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (_) {} }
-    el.innerHTML = `<div class="glass setbox"><div class="setrow"><div><b>Share this board</b><div class="sub2">A link for a TV, a second screen or a teammate. It can only show this board: no controls, chats, memory, personas, logs or settings. The device needs to be on your Tailscale too.</div></div><label class="tog only"><input type="checkbox" id="ds-on"${s.shared ? ' checked' : ''}><span></span></label></div>
+    el.innerHTML = `<div class="lh" style="margin:22px 4px 8px">Display board</div><div class="glass setbox">
+      <div class="setrow"><div><b>Company board on the web</b><div class="sub2">A live, read-only board with your orbit, today's numbers, what's coming up and what just ran. It opens from GitHub Pages on any TV, second screen or teammate's computer that's on your Tailscale. The link can only read the board: no controls, chats, memory, personas, logs or settings.</div></div><label class="tog only"><input type="checkbox" id="ds-on"${s.shared ? ' checked' : ''}><span></span></label></div>
       <div class="setrow"><span>Name on the board</span><input class="input sm" id="ds-title" maxlength="40" value="${S.esc(s.title)}" style="max-width:220px"><label><input type="checkbox" id="ds-costs"${s.show_costs ? ' checked' : ''}> Show costs</label><span class="grow"></span><button class="b b1 sm" id="ds-save">Save</button></div>
-      ${s.shared ? (link ? `<div class="setrow ds-link">${qr ? `<div class="ds-qr">${qr}</div>` : ''}<div><code class="pp-topic">${S.esc(link)}</code><div class="btns" style="justify-content:flex-start"><button class="mini-b" id="ds-copy">Copy link</button><button class="mini-b" id="ds-new">New link (old one stops working)</button></div></div></div>` : '<div class="setrow"><span class="sub2">Turn on Phone → Share first, so the board can reach this computer over Tailscale.</span></div>') : ''}</div>`;
+      ${s.shared ? (link ? `<div class="setrow ds-link">${qr ? `<div class="ds-qr">${qr}</div>` : ''}<div style="min-width:0"><code class="pp-topic">${S.esc(link)}</code><div class="btns" style="justify-content:flex-start"><button class="b b1 sm" data-open="${S.esc(link)}">Open the board</button><button class="mini-b" id="ds-copy">Copy link</button><button class="mini-b" id="ds-new">New link (the old one stops working)</button></div></div></div>` : '<div class="setrow"><span class="sub2">Turn on Phone → Share first, so the board can reach this computer over Tailscale.</span></div>') : ''}</div>`;
     el.dataset.link = link;
   }
 
@@ -183,9 +201,9 @@
       try { await call('/api/inbox/reply', { agent: c.agent, platform: c.platform, chat_id: c.chat_id, thread_id: c.thread_id, text }); toast('Sent'); inp.value = ''; } catch (er) { toast('Error: ' + er.message); } return inbox();
     }
     if (t.dataset.agent && t.closest('.hs-card')) return select(t.dataset.agent);
-    if (t.id === 'ds-save' || t.id === 'ds-new') { try { await call('/api/display/settings', t.id === 'ds-new' ? { new_key: true } : { shared: $('ds-on').checked, title: $('ds-title').value, show_costs: $('ds-costs').checked }); toast(t.id === 'ds-new' ? 'New link made; the old one stopped working' : 'Saved'); } catch (er) { toast(er.message); } document.activeElement.blur(); return displayView(); }
-    if (t.id === 'ds-copy') { const l = $('display-share').dataset.link; if (l && navigator.clipboard) navigator.clipboard.writeText(l).then(() => toast('Copied')); return; }
-    if (t.id === 'ds-full') { const el = $('display'); if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen(); }
+    if (t.id === 'ds-save' || t.id === 'ds-new') { try { await call('/api/display/settings', t.id === 'ds-new' ? { new_key: true } : { shared: $('ds-on').checked, title: $('ds-title').value, show_costs: $('ds-costs').checked }); toast(t.id === 'ds-new' ? 'New link made; the old one stopped working' : 'Saved'); } catch (er) { toast(er.message); } document.activeElement.blur(); return displaySettings(); }
+    if (t.id === 'ds-copy') { const l = $('settings-display').dataset.link; if (l && navigator.clipboard) navigator.clipboard.writeText(l).then(() => toast('Copied')); return; }
+    if (t.dataset.askmode) { V.askMode = true; return ask(); }
   });
   document.addEventListener('change', async (e) => {
     const t = e.target;
@@ -203,10 +221,9 @@
     await _load(v);
     if (v === 'routines') { tidyRoutineButtons(); chains(); }
     if (v === 'health') healthMore();
-    if (v === 'ask') ask();
+    if (v === 'chat') { if (V.askMode) ask(); else askRow(); }
     if (v === 'inbox') inbox();
-    if (v === 'display') displayView();
-    if (v === 'settings') aboutLast();
+    if (v === 'settings') { displaySettings(); aboutLast(); }
     if (v === 'memory') setTimeout(memoryTools, 400);
   };
   const _rr = renderRoutines;
@@ -217,10 +234,14 @@
   renderDrawerExtras = async function (a) {   // eslint-disable-line no-global-assign
     await _dx(a);
     try { V.scores = V.scores || await call('/api/health-scores'); } catch (_) { return; }
+    try {
+      const m = (await call('/api/models?agent=' + encodeURIComponent(a.name))).agents[a.name] || {};
+      let row = $('rp-model'); if (!row) { $('rp-live').insertAdjacentHTML('afterend', '<div class="rp-model" id="rp-model"></div>'); row = $('rp-model'); }
+      row.innerHTML = `<span>Model</span><button class="mtag-big" data-model="${S.esc(a.name)}">◇ ${S.esc(m.model || 'default')}${m.provider ? ` <span class="sub2">${S.esc(m.provider)}</span>` : ''} <span class="sub2">Change</span></button>`;
+    } catch (_) {}
     const s = V.scores[a.name], box = $('rp-today');
     if (s && box && !box.querySelector('[data-hs]')) box.insertAdjacentHTML('beforeend', `<span>Health</span><span data-hs title="${S.esc(s.why.join(' · '))}" style="color:${gradeColor(s.grade)}">${s.score} · ${S.esc(s.why[0])}</span>`);
   };
-  setInterval(() => { if (state.view === 'display') displayView(); }, 20e3);
   call('/api/inbox').then((L) => { const n = L.filter((c) => !c.answered).length; if ($('n-inbox')) $('n-inbox').textContent = n || ''; }).catch(() => {});
-  window.OrreryV11 = { V, ask, inbox, chains, healthMore, displayView };
+  window.OrreryV11 = { V, ask, openAsk, inbox, chains, healthMore, displaySettings };
 })();

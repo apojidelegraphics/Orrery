@@ -267,7 +267,7 @@
   renderRoutines = function () { _routines(); addHistoryButtons(); };   // eslint-disable-line no-global-assign
   renderHandoffs = renderBoard;                                          // eslint-disable-line no-global-assign
   const _drawer = renderDrawerExtras;
-  renderDrawerExtras = async function (a) { await _drawer(a); drawerModel(a); };   // eslint-disable-line no-global-assign
+  renderDrawerExtras = async function (a) { await _drawer(a); };   // the model now sits under the agent's name (v11.js)   // eslint-disable-line no-global-assign
   const _refresh = refresh;
   refresh = async function () { await _refresh(); loadAway(); };   // eslint-disable-line no-global-assign
   loadAway();

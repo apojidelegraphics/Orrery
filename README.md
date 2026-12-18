@@ -44,7 +44,7 @@ Orrery puts all of that in one place and lets you change it.
 - 💸 **Budget guard and Away mode:** daily spending limits that warn you and can pause an agent's routines when it goes over, and one switch (or a nightly schedule) that pauses every routine and brings back only what it paused.
 - 🧠 **Memory viewer, run history and a model switcher:** read what each agent remembers and the team's shared facts, see every past run of a routine (time, result, cost, what it said), and switch an agent's model in two clicks.
 - ✦ **Ask Orrery, chains, health scores and snapshots:** ask about your setup in plain words, chain routines ("after this, run that"), see a 0–100 health score for every agent, and save or restore your agents' setup.
-- 📺 **Inbox and Display mode:** every message to your bots in one list (reply or hand off), and a live board for a TV or the team, with a read-only share link.
+- 📺 **Inbox and a company board:** every message to your bots in one list (reply or hand off), and a live board with your orbit on GitHub Pages for a TV or the team, shared with a read-only link (Settings → Display board).
 - 💬 **Chat with any agent**, see **cost by agent and routine**, and **make or edit routines** right in the app.
 - 🔔 **Notifications and a menu-bar icon:** Orrery tells you when a routine finishes or fails, the gateway stops, or a handoff is waiting for you. The menu bar shows who's working and sets quick statuses.
 - 🩺 **Health check-ups** catch stale folder paths, blocked background jobs, shared bot tokens and more, with one-click fixes.

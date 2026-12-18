@@ -42,7 +42,7 @@ fs.writeFileSync(path.join(out, 'display.html'), `<!DOCTYPE html>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src https:">
 <meta name="referrer" content="no-referrer"><title>Orrery display</title><link rel="icon" href="icon.png">
 <link rel="stylesheet" href="fonts.css?v=${ver}"><link rel="stylesheet" href="app.css?v=${ver}"></head>
-<body data-standalone="display" class="dsp-page"><div id="display"></div><script src="display.js?v=${ver}"></script></body></html>
+<body data-standalone="display" class="dsp-page"><div id="display"></div><script src="shared.js?v=${ver}"></script><script src="planets.js?v=${ver}"></script><script src="display.js?v=${ver}"></script></body></html>
 `);
 fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({
   // no start_url: the home-screen icon opens the address you added it from, which carries your connection (#c=…)

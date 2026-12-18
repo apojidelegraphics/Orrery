@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0 — 2026-12-18
+**Orrery 1.0.** Everything from 0.1 to 0.11 is now one release you can count on. From here, versions go 1.0 → 1.9 → 2.0: the middle number never goes past 9.
+- **Display board on GitHub Pages.** The company board is a web page (`…/Orrery/app/display.html`) and no longer a page inside the app. It now has the orbit: your agents circle you as planets on your rings, with the same planets as the app, and working agents move faster and pulse. You set it up under Settings → Display board, with on/off, the name on the board, show costs, the link and QR code, Open the board, and New link.
+- **Ask Orrery lives in Chat.** It sits at the top of the Chat list, next to your agents. There's also an **Ask Orrery pill** at the bottom of the System page: type a question there and it opens Chat and asks.
+- **Changing an agent's model is easy to find.** Every agent card on the Agents page shows its model as a button (◇ model · Change), and so does each agent's side panel, right under its name.
+- The old Ask and Display pages are gone from the sidebar; their features moved as described above.
+
 ## 0.11.0 — 2026-12-18
 - **Ask Orrery** (new page, `orrery ask "…"`): ask about your setup, like "why did the brief fail?" or "who spent the most this week?". One of your agents answers in Hermes' one-shot mode (pick which one; Haymitch by default). Orrery sends it a summary of your costs, routine runs and errors, health scores, check-ups, budget and recent log errors. It never sends tokens, .env files, personas or chats. You need no new key; it runs on your Hermes plan.
 - **Routine chains** (Routines → Chains, `orrery chain`): "after Boggs' System check → run Caesar's Morning headlines", if it worked, if it failed, or always. Orrery watches Hermes' run log and starts the second routine with `hermes cron run`. The second routine's own schedule is paused while the chain exists, and you get it back when you remove the chain. Loops are refused, and run history marks runs that a chain started.

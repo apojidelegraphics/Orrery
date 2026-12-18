@@ -74,7 +74,12 @@ def summary(force: bool = False) -> dict:
         hs_open = sum(1 for h in handoffs() if h.status == "open")
     except Exception:  # noqa: BLE001
         hs_open = 0
-    out = {**w, "title": s["title"], "upcoming": upcoming, "recent": recent, "activity": feed, "handoffs_open": hs_open, "now": now}
+    try:
+        from .orbit import placement, rings
+        rg, orb = rings(), placement()
+    except Exception:  # noqa: BLE001
+        rg, orb = [], {}
+    out = {**w, "title": s["title"], "rings": rg, "orbit": orb, "upcoming": upcoming, "recent": recent, "activity": feed, "handoffs_open": hs_open, "now": now}
     if not s["show_costs"]:
         out.pop("cost_today", None)
         out.pop("daily", None)
