@@ -544,3 +544,12 @@ body.dsp-page{margin:0;min-height:100vh;background:radial-gradient(ellipse at 20
 }
 /* 1.0.1: the agent card's model / platform / auto ring chips match */
 .fcard .meta{align-items:center}.fcard .meta .ring-l{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border:1px dashed var(--line2);border-radius:99px;font-size:12px;color:var(--mute)}
+
+/* 1.1.0: What's new popup */
+.wn { max-height: 60vh; overflow: auto; }
+.wn-rel + .wn-rel { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(217,178,111,.18); }
+.wn-head { display: flex; gap: 10px; align-items: baseline; }
+.wn-head b { color: #f3d9a4; font-size: 15px; }
+.wn-title { font-weight: 600; margin: 4px 0 6px; }
+.wn ul { margin: 0; padding-left: 18px; }
+.wn li { margin: 4px 0; line-height: 1.45; }

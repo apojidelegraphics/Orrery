@@ -559,6 +559,16 @@ def _utf8_console() -> None:
             pass
 
 
+def cmd_whatsnew(args) -> int:
+    from .whatsnew import RELEASES
+    for r in RELEASES[:3]:
+        con.print(f"[bold #f3d9a4]{r['version']}[/]  [#8b92a8]{r['date']}[/]  {r['title']}")
+        for it in r["items"]:
+            con.print(f"  [#d9b26f]•[/] {it}")
+        con.print()
+    return 0
+
+
 def main(argv=None):
     _utf8_console()
     from .util import use_bundled_certs
@@ -568,6 +578,7 @@ def main(argv=None):
     p.add_argument("--version", action="version", version=f"orrery {__version__}")
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("agents", help="list agents and what they're showing").set_defaults(fn=cmd_agents)
+    sub.add_parser("whatsnew", help="what's new in this version of Orrery").set_defaults(fn=cmd_whatsnew)
     from .cli_more import register as _more
     _more(sub)
     sub.add_parser("platforms", help="every chat platform Hermes supports, and what each needs").set_defaults(fn=cmd_platforms)

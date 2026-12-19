@@ -1,3 +1,3 @@
 """Orrery: see and steer a team of Hermes agents. An Apoji Instruments project, made by Apoji Delegraphics, designed by Apoji Studios."""
-__version__ = "1.0.1"
+__version__ = "1.1.0"
 BRAND_LINE = "An Apoji Instruments project · Made by Apoji Delegraphics · Designed by Apoji Studios · © 2026 Apoji Group"

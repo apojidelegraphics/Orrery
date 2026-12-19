@@ -679,6 +679,9 @@ def _v010_get(path: str, q: dict):
         if path == "/api/display/settings":
             from .display import settings as dset
             return 200, dset()
+        if path == "/api/whatsnew":                     # 1.1.0: the What's new popup
+            from .whatsnew import as_dict
+            return 200, as_dict(q.get("surface") or None)
         if path == "/api/events/recent":
             from .events import recent
             return 200, recent(int(q.get("n") or 30))
@@ -741,6 +744,10 @@ def _v010_post(path: str, body: dict, phone: bool):
             add(str(body.get("after_agent", "")), str(body.get("after_job", "")), str(body.get("then_agent", "")),
                 str(body.get("then_job", "")), str(body.get("when", "ok")))
             return 200, {"chains": chains()}
+        if path == "/api/whatsnew/seen":
+            from .whatsnew import as_dict, mark_seen
+            mark_seen(str(body.get("surface") or "app")[:20])
+            return 200, as_dict()
         if path == "/api/chains/remove":
             from .chains import chains, remove
             remove(str(body.get("id", "")))

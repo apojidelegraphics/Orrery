@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 — 2026-12-18
+The terminal app catches up with the desktop app, and Orrery now tells you what's new.
+- **Chat in the terminal** (press `c`): Ask Orrery sits at the top of the list, then each agent. Type and press Enter; the answer shows as formatted text, with how long it took and the tokens. `ctrl+k` clears the chat. It's the same chat history as the desktop app, so you can switch between them.
+- **Memory** (`m`): search the shared facts, see the pairs that may disagree, and mark the highlighted fact Wrong (`w`) or Outdated (`o`) with a note. As in the app, Orrery sends the fix to Plutarch as a handoff; `u` removes the flag.
+- **Inbox** (`i`): what people said to your bots in the last 3 days, answered or waiting. Enter replies as the agent's bot (it shows you the message and asks before sending); `h` hands it to another agent.
+- **Snapshots** (`n`): `t` takes one, `c` lists what changed since, `R` restores (asks first, and saves a snapshot of now before it does).
+- **Away mode** (`a`) from any tab; the top bar shows "☾ away" with how many routines are paused.
+- **Agents tab:** `o` changes the highlighted agent's model. **Health** adds each agent's health score and why; **Usage** adds today's budget; **Routines** lists your chains.
+- **What's new popup:** after an update Orrery shows what changed, once, in the desktop app, on the phone and in the terminal (each keeps its own). See it again with Settings → About → What's new, `W` in the terminal, or `orrery whatsnew`.
+
 ## 1.0.1 — 2026-12-18
 Fixes from the screenshots.
 - **Display board:** the orbit looks like the app's now. Every agent sits on its own ring (Auto agents too, where the app puts them, not all on the outer ring), with the sun's rays, "YOU", moving ring marks and a starry sky.

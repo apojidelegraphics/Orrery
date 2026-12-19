@@ -19,6 +19,7 @@ from textual.widgets import (Button, DataTable, Footer, Input, Label, ListItem, 
 from . import __version__, store
 from .agents import SHORT, Agent, discover
 from .durations import human_left, parse_until
+from .tui_more import MORE_BINDINGS, MORE_CSS, MORE_TABS, MoreMixin
 
 BRASS, GOLD, SKY, MINT, ROSE, LAV, AMBER, MUTE, DIM = ("#d9b26f", "#f3d9a4", "#8fb8ff", "#7fe0c2",
                                                       "#f29bb0", "#b9a4ff", "#ffbf69", "#8b92a8", "#5d6580")
@@ -141,7 +142,7 @@ class Orbit(Widget, can_focus=True):
 
 
 # ---------------------------------------------------------------- app
-class OrreryApp(App):
+class OrreryApp(MoreMixin, App):
     TITLE = "Orrery"
     CSS = f"""
     Screen {{ background: #0b0f18; color: #e6e2d8; }}
@@ -187,7 +188,8 @@ class OrreryApp(App):
     #settings Label {{ margin-top: 1; color: {MUTE}; }}
     #savesettings {{ margin-top: 1; background: {BRASS}; color: #1a1408; text-style: bold; height: 3; }}
     #rthint {{ height: 1; padding: 0 1; color: {MUTE}; }}
-    """
+    #chainbox {{ height: auto; max-height: 8; padding: 0 1; }}
+    """ + MORE_CSS
     BINDINGS = [
         Binding("0", "tab('orbit')", "Orbit"), Binding("1", "tab('agents')", "Agents"),
         Binding("2", "tab('statuses')", "Statuses"), Binding("3", "tab('routines')", "Routines"),
@@ -197,7 +199,7 @@ class OrreryApp(App):
         Binding("comma", "tab('settings')", "Settings"),
         Binding("s", "edit_selected", "Set status"), Binding("r", "reload", "Refresh"),
         Binding("q", "quit", "Quit"),
-    ]
+    ] + MORE_BINDINGS
 
     def __init__(self, start_tab: str = "orbit"):
         super().__init__()
@@ -215,6 +217,7 @@ class OrreryApp(App):
                 with Horizontal(id="orbitpane"):
                     yield Orbit(id="orb")
                     yield Static(id="legend")
+            yield from self.chat_pane()
             with TabPane("Agents", id="agents"):
                 yield DataTable(id="agtable", cursor_type="row", zebra_stripes=False)
             with TabPane("Statuses", id="statuses"):
@@ -238,6 +241,7 @@ class OrreryApp(App):
             with TabPane("Routines", id="routines"):
                 yield Static("x run now · p pause · u resume (on the highlighted routine)", id="rthint")
                 yield DataTable(id="rttable", cursor_type="row")
+                yield Static(id="chainbox")
             with TabPane("Handoffs", id="handoffs"):
                 yield DataTable(id="hotable", cursor_type="row")
             with TabPane("Activity", id="activity"):
@@ -256,8 +260,10 @@ class OrreryApp(App):
                     yield Static(id="logsrc")
                 with VerticalScroll(id="logscroll"):
                     yield Static(id="logbox")
+            yield from self.more_panes()
             with TabPane("Health", id="health_t"):
-                yield Static(id="health")
+                with VerticalScroll():
+                    yield Static(id="health")
             with TabPane("Settings", id="settings_t"):
                 with VerticalScroll(id="settings"):
                     yield Label("While working, bots show  (online · idle · dnd · invisible)")
@@ -291,6 +297,7 @@ class OrreryApp(App):
         self.reload_tables()
         self._load_settings()
         self.set_interval(5, self._live_views)
+        self.more_mount()
 
     # ---------- data
     def reload(self) -> None:
@@ -332,6 +339,9 @@ class OrreryApp(App):
         else:
             t.append("not synced (daemon off)", AMBER)
         t.append(f"   {len(self.agents)} agents", MUTE)
+        aw = self.away_text()
+        if aw:
+            t.append(aw)
         self.query_one("#top", Static).update(t)
 
     def _legend(self) -> None:
@@ -413,7 +423,9 @@ class OrreryApp(App):
             t.append(" ✓ " if c.ok else (" ○ " if c.ok is None else " ✗ "), MINT if c.ok else (DIM if c.ok is None else ROSE))
             t.append(f"{c.name:<36}")
             t.append(c.detail + "\n", MUTE)
+        t.append(self.health_extra())
         self.query_one("#health", Static).update(t)
+        self.query_one("#chainbox", Static).update(self.chains_text())
 
     # ---------- activity / usage / personas / logs / settings
     def _live_views(self) -> None:
@@ -482,6 +494,7 @@ class OrreryApp(App):
             bar(v["week"] / mxw * 100, 24, warn=False)
             t.append(f" {tok(v['week']):>6} / 7d   ", MUTE)
             t.append(f"{v['model'] or ''}\n", DIM)
+        t.append(self.usage_extra())
         self.query_one("#usage", Static).update(t)
 
     def _personas(self) -> None:
@@ -509,6 +522,25 @@ class OrreryApp(App):
         tid = ev.pane.id if getattr(ev, "pane", None) is not None else ""
         {"activity": self._activity, "usage_t": self._usage, "personas": self._personas,
          "logs": self._logs, "settings_t": self._load_settings}.get(tid, lambda: None)()
+        self.more_activate(tid)
+
+    # 1.1.0: handlers for the new tabs (tui_more.py)
+    @on(ListView.Selected, "#chatlist")
+    @on(ListView.Highlighted, "#chatlist")
+    def _on_chat_pick(self, ev) -> None:
+        self._chat_pick(ev)
+
+    @on(Input.Submitted, "#chatin")
+    def _on_chat_send(self, ev) -> None:
+        self._chat_send(ev)
+
+    @on(Input.Changed, "#memq")
+    def _on_memq(self) -> None:
+        self._memq()
+
+    @on(DataTable.RowSelected, "#inbtable")
+    def _on_inb(self, ev) -> None:
+        self._inb_reply(ev)
 
     @on(DataTable.RowHighlighted, "#pertable")
     def _per_row(self, ev) -> None:
@@ -666,6 +698,9 @@ class OrreryApp(App):
             self._editor()
 
     def on_key(self, ev) -> None:
+        if self.more_key(ev):
+            ev.stop(); ev.prevent_default()
+            return
         if self.query_one(TabbedContent).active == "routines" and not isinstance(self.focused, Input) and ev.key in ("x", "p", "u"):
             self._routine_action({"x": "run", "p": "pause", "u": "resume"}[ev.key])
             return
@@ -679,7 +714,7 @@ class OrreryApp(App):
     def action_tab(self, tab: str) -> None:
         if isinstance(self.focused, Input):
             return
-        tid = {"health": "health_t", "usage": "usage_t", "settings": "settings_t"}.get(tab, tab)
+        tid = {"health": "health_t", "usage": "usage_t", "settings": "settings_t", **MORE_TABS}.get(tab, tab)
         self.query_one(TabbedContent).active = tid
         if tab == "orbit":
             self.query_one(Orbit).focus()
