@@ -37,7 +37,8 @@ def test_whatsnew_once_per_version(hermes):
     p = whatsnew._seen_path("app")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"version": "1.0.0"}))
-    assert [r["version"] for r in whatsnew.pending("app")] == [__version__, "1.0.1"]
+    got = [r["version"] for r in whatsnew.pending("app")]
+    assert got[0] == __version__ and "1.0.1" in got and "1.0.0" not in got
 
 
 def test_api_whatsnew(hermes):

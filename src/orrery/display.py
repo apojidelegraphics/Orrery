@@ -63,7 +63,7 @@ def summary(force: bool = False) -> dict:
     rs = routines()
     upcoming = [{"agent": r.agent, "name": r.name, "at": r.next_run.timestamp()} for r in rs if r.enabled and r.next_run][:8]
     recent = sorted([{"agent": r.agent, "name": r.name, "at": r.last_run.timestamp(), "ok": routine_ok(r.last_status),
-                      "status": status_words(r.last_status)} for r in rs if r.last_run], key=lambda x: -x["at"])[:8]
+                      "status": status_words(r.last_status, r.last_run)} for r in rs if r.last_run], key=lambda x: -x["at"])[:8]
     try:
         from .activity import recent as act
         feed = [{"agent": x["agent"], "title": x["title"], "at": x["at"], "live": x.get("live")} for x in act(12, 1)]

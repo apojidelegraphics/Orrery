@@ -189,52 +189,59 @@ async def _run(only: Optional[list], platforms: Optional[list], once: bool) -> N
             await asyncio.get_running_loop().run_in_executor(None, write_diagnostics)
         if not once:
             await asyncio.get_running_loop().run_in_executor(None, _guards)
-        store.prune_expired()
-        data = store.load()
-        beat = {"pid": os.getpid(), "at": time.time(), "agents": {}, "problem": problem}
-        for name in names:
-            st = store.resolve(name, data=data)
-            pres = store.presence(name, st, data=data)
-            entry = {"kind": st.kind, "text": st.text, "presence": pres, "platforms": [], "connected": True, "error": None}
-            if name in dc_ok:
-                entry["platforms"].append("discord")
-                br = bridge_state(name)
-                if br and br.get("ready"):
-                    # Hermes' own connection shows it (one session, so idle works). Close ours if open.
-                    if name in dc:
-                        sync, task = dc.pop(name)
-                        sync.stopped = True
-                        task.cancel()
-                        log.info("%s: Discord handled inside Hermes now; closed Orrery's own connection", name)
-                    entry["via"] = "hermes"
-                    entry["connected"] = True
-                    entry["error"] = br.get("error")
-                elif once or time.time() - started > GRACE:
-                    # No bridge (older Hermes, or the plugin isn't loaded): use Orrery's own connection.
-                    if name not in dc:
-                        try:
-                            tok = by_name[name].env().get("DISCORD_BOT_TOKEN", "")
-                            sync = DiscordSync(by_name[name], tok)
-                            del tok
-                            dc[name] = (sync, asyncio.create_task(sync.start()))
-                        except ImportError:
-                            problem = "discord.py isn't installed for this copy of Orrery, so Discord statuses are off"
-                            dc_ok.pop(name, None)
-                    if name in dc:
-                        sync = dc[name][0]
-                        await sync.push(st.text, pres)
-                        entry["via"] = "orrery"
-                        entry["connected"] = sync.connected
-                        entry["error"] = sync.error
-                else:
-                    entry["connected"], entry["error"] = False, "waiting for Hermes to connect"
-            if name in tg:
-                entry["platforms"].append("telegram")
-                await tg[name].push(st.text, pres)
-                entry["error"] = entry["error"] or tg[name].error
-            beat["agents"][name] = entry
-        beat["problem"] = problem
-        write_json(beat_path, beat)
+        try:                                    # 1.1.1: a bad tick (a broken file, a dropped connection) never stops the loop
+            store.prune_expired()
+            data = store.load()
+            beat = {"pid": os.getpid(), "at": time.time(), "agents": {}, "problem": problem}
+            for name in names:
+                st = store.resolve(name, data=data)
+                pres = store.presence(name, st, data=data)
+                entry = {"kind": st.kind, "text": st.text, "presence": pres, "platforms": [], "connected": True, "error": None}
+                if name in dc_ok:
+                    entry["platforms"].append("discord")
+                    br = bridge_state(name)
+                    if br and br.get("ready"):
+                        # Hermes' own connection shows it (one session, so idle works). Close ours if open.
+                        if name in dc:
+                            sync, task = dc.pop(name)
+                            sync.stopped = True
+                            task.cancel()
+                            log.info("%s: Discord handled inside Hermes now; closed Orrery's own connection", name)
+                        entry["via"] = "hermes"
+                        entry["connected"] = True
+                        entry["error"] = br.get("error")
+                    elif once or time.time() - started > GRACE:
+                        # No bridge (older Hermes, or the plugin isn't loaded): use Orrery's own connection.
+                        if name not in dc:
+                            try:
+                                tok = by_name[name].env().get("DISCORD_BOT_TOKEN", "")
+                                sync = DiscordSync(by_name[name], tok)
+                                del tok
+                                dc[name] = (sync, asyncio.create_task(sync.start()))
+                            except ImportError:
+                                problem = "discord.py isn't installed for this copy of Orrery, so Discord statuses are off"
+                                dc_ok.pop(name, None)
+                        if name in dc:
+                            sync = dc[name][0]
+                            await sync.push(st.text, pres)
+                            entry["via"] = "orrery"
+                            entry["connected"] = sync.connected
+                            entry["error"] = sync.error
+                    else:
+                        entry["connected"], entry["error"] = False, "waiting for Hermes to connect"
+                if name in tg:
+                    entry["platforms"].append("telegram")
+                    await tg[name].push(st.text, pres)
+                    entry["error"] = entry["error"] or tg[name].error
+                beat["agents"][name] = entry
+            beat["problem"] = problem
+            write_json(beat_path, beat)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            log.exception("orrery daemon: this round failed (%s); trying again in %ss", type(e).__name__, TICK)
+            if once:
+                raise
         if once:
             break
         await asyncio.sleep(TICK)

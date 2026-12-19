@@ -10,7 +10,7 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(path.join(out, 'fonts'), { recursive: true });
 fs.mkdirSync(path.join(out, 'vendor'), { recursive: true });
 for (const f of fs.readdirSync(path.join(src, 'vendor'))) fs.copyFileSync(path.join(src, 'vendor', f), path.join(out, 'vendor', f));
-for (const f of ['app.js', 'setup.js', 'more.js', 'extra.js', 'v11.js', 'v110.js', 'display.js', 'sw.js', 'app.css', 'shared.js', 'planets.js', 'fonts.css', 'web-bridge.js']) fs.copyFileSync(path.join(src, f), path.join(out, f));
+for (const f of ['app.js', 'setup.js', 'more.js', 'extra.js', 'v11.js', 'v110.js', 'v111.js', 'display.js', 'sw.js', 'app.css', 'shared.js', 'planets.js', 'fonts.css', 'web-bridge.js']) fs.copyFileSync(path.join(src, f), path.join(out, f));
 for (const f of fs.readdirSync(path.join(src, 'fonts'))) fs.copyFileSync(path.join(src, 'fonts', f), path.join(out, 'fonts', f));
 fs.copyFileSync(path.join(root, 'assets', 'icon.png'), path.join(out, 'icon.png'));
 fs.copyFileSync(path.join(root, 'assets', 'icon-square.png'), path.join(out, 'icon-square.png'));  // full-bleed: iPhone rounds the corners itself

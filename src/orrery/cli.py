@@ -132,7 +132,7 @@ def cmd_routines(args):
     for r in routines():
         nxt = r.next_run.strftime("%a %H:%M") if r.next_run else "—"
         # 1.0.1: delivery_queued is a good run too (green), shown in plain words
-        last = f"[{'#7fe0c2' if routine_ok(r.last_status) else '#ffbf69'}]{status_words(r.last_status)}[/]" if r.last_status else "[#6f7690]not run yet[/]"
+        last = f"[{'#7fe0c2' if routine_ok(r.last_status) else '#ffbf69'}]{status_words(r.last_status, r.last_run)}[/]" if r.last_status else "[#6f7690]not run yet[/]"
         name = r.name + (" [#6f7690](gated)[/]" if r.gated else "")
         row = [nxt if r.enabled else "[#505874]paused[/]", r.agent, name, r.schedule, last, deliver_label(r.deliver)]
         if args.ids:

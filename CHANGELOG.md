@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.1 — 2026-12-18
+A stability update, plus fixes from the screenshots.
+- **Phone → Tailscale:** when Tailscale's command doesn't answer (it can hang when an app starts it), Orrery now asks Tailscale's own DNS (MagicDNS, `100.100.100.100`) for this computer's `.ts.net` name. It also tries the open-source tailscaled's socket, runs the Mac app's command in command mode (`TAILSCALE_BE_CLI`), and remembers the last address it found, so one slow answer no longer breaks the Phone page. "Check again" sits on its own line under the message.
+- **Routines:** "done · handed to the gateway to send" changes to just "done" once the run is more than 6 hours old (app, phone, terminal, `orrery routines` and the display board).
+- **"Add a new agent":** the little planet stays on the dashed ring. An older animation rule was still on and moved it off the ring.
+- **Phone, System page:** the Ask Orrery bar sits above the orbit, the same width as the cards, with a shorter hint, and it no longer covers "Watch & guests".
+- **Stability:** a request that hits an error answers with a message instead of dropping the connection. The background status loop logs a bad round and keeps going instead of stopping. The terminal app shows one note and tries again when a refresh fails, instead of closing.
+
 ## 1.1.0 — 2026-12-18
 The terminal app catches up with the desktop app, and Orrery now tells you what's new.
 - **Chat in the terminal** (press `c`): Ask Orrery sits at the top of the list, then each agent. Type and press Enter; the answer shows as formatted text, with how long it took and the tokens. `ctrl+k` clears the chat. It's the same chat history as the desktop app, so you can switch between them.

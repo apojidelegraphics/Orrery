@@ -254,7 +254,26 @@ class Handler(BaseHTTPRequestHandler):
         self._send(401, {"error": "bad or missing key", "why": why})
         return False
 
-    def do_GET(self):
+    def do_GET(self):                       # 1.1.1: one bad request never takes the API down
+        self._safe(self._do_GET)
+
+    def do_POST(self):
+        self._safe(self._do_POST)
+
+    def _safe(self, fn):
+        try:
+            fn()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as e:  # noqa: BLE001
+            import logging
+            logging.getLogger("orrery.api").exception("request %s failed", urlparse(self.path).path)
+            try:
+                self._send(500, {"error": f"Orrery hit a problem ({type(e).__name__}). It's in the log; try again."})
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _do_GET(self):
         path = urlparse(self.path).path
         if path == "/api/ping":                   # no key needed: lets the phone app tell "can't reach" from "wrong key"
             return self._send(200, {"orrery": True, "version": __version__})
@@ -273,7 +292,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, _agents_payload())
         if path == "/api/routines":
             from .info import deliver_label
-            return self._send(200, [{**asdict(r), "deliver_label": deliver_label(r.deliver), "ok": routine_ok(r.last_status), "status_label": status_words(r.last_status)} for r in routines()])
+            return self._send(200, [{**asdict(r), "deliver_label": deliver_label(r.deliver), "ok": routine_ok(r.last_status), "status_label": status_words(r.last_status, r.last_run)} for r in routines()])
         if path == "/api/handoffs":
             return self._send(200, [{**asdict(h), "path": str(h.path)} for h in handoffs()])
         if path == "/api/health":
@@ -387,7 +406,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(*got)
         self._send(404, {"error": "not found"})
 
-    def do_POST(self):
+    def _do_POST(self):
         if not self._authed():
             return
         n = int(self.headers.get("Content-Length") or 0)

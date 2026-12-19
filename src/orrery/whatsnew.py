@@ -9,6 +9,16 @@ from . import __version__
 from .paths import orrery_home
 
 RELEASES: List[dict] = [
+    {"version": "1.1.1", "date": "2026-12-18", "title": "Steadier, and fixes from the screenshots",
+     "items": [
+         "Phone setup finds this computer's Tailscale address even when Tailscale's command hangs: Orrery asks Tailscale's own DNS, "
+         "and remembers the address once it's found.",
+         "A routine whose result was handed to the gateway says \"done\" once it's more than 6 hours old.",
+         "\"Add a new agent\": the little planet stays on its ring.",
+         "On a phone the Ask Orrery bar sits above the orbit, the same width as the cards, and no longer covers the ring names.",
+         "Steadier: one bad request no longer stops the phone connection, a broken file no longer stops statuses syncing, "
+         "and the terminal app keeps running if a refresh fails.",
+     ]},
     {"version": "1.1.0", "date": "2026-12-18", "title": "The terminal app catches up, and What's new",
      "items": [
          "The terminal app (`orrery`) gets Chat: talk to any agent, or Ask Orrery about your setup, right in the terminal.",

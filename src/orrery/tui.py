@@ -286,7 +286,7 @@ class OrreryApp(MoreMixin, App):
 
     def on_mount(self) -> None:
         self.reload()
-        self.set_interval(5, self.reload)
+        self.set_interval(5, lambda: self._steady(self.reload))
         if self.start_tab == "orbit":
             self.query_one(Orbit).focus()
         self.query_one("#agtable", DataTable).add_columns("Agent", "Platforms", "Status", "", "Left")
@@ -296,8 +296,20 @@ class OrreryApp(MoreMixin, App):
         self.query_one("#pertable", DataTable).add_columns("Agent", "Role", "Model", "Platforms")
         self.reload_tables()
         self._load_settings()
-        self.set_interval(5, self._live_views)
+        self.set_interval(5, lambda: self._steady(self._live_views))
         self.more_mount()
+
+    def _steady(self, fn) -> None:
+        """1.1.1: a refresh that hits a broken file or a busy database shows one note and tries again next time,
+        instead of closing the terminal app."""
+        try:
+            fn()
+            self._steady_err = None
+        except Exception as e:  # noqa: BLE001
+            msg = f"{type(e).__name__}: {str(e)[:120]}"
+            if getattr(self, "_steady_err", None) != msg:
+                self._steady_err = msg
+                self.notify(f"Couldn't refresh ({msg}). Trying again in a few seconds.", severity="warning")
 
     # ---------- data
     def reload(self) -> None:
@@ -411,7 +423,7 @@ class OrreryApp(MoreMixin, App):
         for r in self._routines:
             rt.add_row(r.next_run.strftime("%a %H:%M") if r.next_run and r.enabled else Text("paused", style=DIM),
                        r.agent, r.name + (" (gated)" if r.gated else ""), r.schedule,
-                       Text(status_words(r.last_status) or "not run yet", style=MINT if routine_ok(r.last_status) else (AMBER if r.last_status else DIM)),   # 1.0.1
+                       Text(status_words(r.last_status, r.last_run) or "not run yet", style=MINT if routine_ok(r.last_status) else (AMBER if r.last_status else DIM)),   # 1.0.1
                        deliver_label(r.deliver))
         ht = self.query_one("#hotable", DataTable)
         ht.clear()

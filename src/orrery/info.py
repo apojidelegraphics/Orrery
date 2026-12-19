@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import time
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -162,8 +163,18 @@ def routine_ok(status) -> bool:
     return str(status or "").lower() in OK_STATUSES
 
 
-def status_words(status) -> str:
+FRESH_HOURS = 6      # 1.1.1: "handed to the gateway to send" only while it's news; after that a run that worked just says "done"
+
+
+def status_words(status, at=None) -> str:
     s = str(status or "")
+    if at is not None and s in ("delivery_queued", "delivered"):
+        try:
+            ts = at.timestamp() if hasattr(at, "timestamp") else float(at)
+            if time.time() - ts > FRESH_HOURS * 3600:
+                return "done"
+        except (TypeError, ValueError, OSError):
+            pass
     return STATUS_WORDS.get(s, s.replace("_", " "))
 
 
