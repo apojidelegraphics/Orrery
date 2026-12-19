@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.2 — 2026-12-18
+- **"Working" is one rule everywhere.** The app counted only agents with a live task; the display board, the iPhone widget and Discord's dot also count an agent that was active in the last few minutes (Settings → Presence). The app now uses the same rule (`working` in `/api/agents`), so "0 working" in the app and "Plutarch · WORKING" on the board can't disagree. Working agents get a WORKING tag in the In orbit list and their planets speed up.
+- **Nexus usage on the phone.** The desktop app and the background service (which answers the phone) share one Nexus sign-in, and Nexus hands out a new refresh token each time. When both renewed at once, one of them lost the sign-in and the phone said "Sign in". Renewing now happens one process at a time (a file lock). If Nexus still can't be reached, the phone shows the last numbers with a note saying why, instead of asking you to sign in.
+- **Phone app → Settings → This phone:** the computer it's connected to, the Nexus account signed in there, and **Sign out of this phone** (forgets the address and key on this phone only).
+- **Stability:**
+  - Chat sends one message at a time per agent. A second message (from the phone while the desktop waits, say) gets "still answering" instead of two Hermes runs writing over each other's history.
+  - Phone requests give up after 20 seconds (a minute for saves, 11 for chat and Ask) instead of hanging forever after the phone sleeps.
+  - The app never starts a refresh while the last one is still waiting.
+- **Website:** new screenshots, including Chat, Memory and the terminal app's chat.
+
 ## 1.1.1 — 2026-12-18
 A stability update, plus fixes from the screenshots.
 - **Phone → Tailscale:** when Tailscale's command doesn't answer (it can hang when an app starts it), Orrery now asks Tailscale's own DNS (MagicDNS, `100.100.100.100`) for this computer's `.ts.net` name. It also tries the open-source tailscaled's socket, runs the Mac app's command in command mode (`TAILSCALE_BE_CLI`), and remembers the last address it found, so one slow answer no longer breaks the Phone page. "Check again" sits on its own line under the message.

@@ -53,6 +53,7 @@ def _agents_payload():
     cfg = store.load()
     roles = config().get("roles") or {}
     use = summary()["agents"]
+    busy = store.presence_settings(cfg)["working"]
     out = []
     for a in discover():
         st = store.resolve(a.name)
@@ -63,7 +64,9 @@ def _agents_payload():
                                "left": human_left(st.until) if st.until else None, "next_default": st.next_default,
                                "set_at": ((cfg["agents"].get(a.name) or {}).get("custom") or {}).get("set_at") if st.kind == "custom" else None},
                     "live": lv,
-                    "presence": store.presence(a.name, st, data=cfg),
+                    "presence": (pres := store.presence(a.name, st, data=cfg)),
+                    "working": pres == busy,          # 1.1.2: same rule as the display board, the widget and Discord
+                    "last_active": store.last_activity(a.name) or None,
                     "role": roles.get(a.name, ""),
                     "tokens_today": (use.get(a.name) or {}).get("today", 0),
                     "rotate_minutes": st.rotate_minutes,

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_version():
-    assert __version__ == "1.1.1" and whatsnew.RELEASES[0]["version"] == "1.1.1"
+    assert whatsnew.RELEASES[0]["version"] == __version__ and any(r["version"] == "1.1.1" for r in whatsnew.RELEASES)
 
 
 def test_handed_to_gateway_fades():

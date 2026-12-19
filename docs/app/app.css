@@ -568,3 +568,5 @@ body.dsp-page{margin:0;min-height:100vh;background:radial-gradient(ellipse at 20
 }
 /* 1.1.1: "Check again" sits on its own line under the Tailscale message instead of inside the sentence */
 .ph-why{display:block;margin-bottom:8px}
+/* 1.1.2: the same "working" as the display board */
+.orow .nm .wk-tag{font-style:normal;margin-left:8px;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#8fb8ff;border:1px solid rgba(143,184,255,.35)}

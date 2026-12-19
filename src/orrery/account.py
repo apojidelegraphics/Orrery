@@ -101,6 +101,35 @@ def sign_out() -> None:
         except AccountError:
             pass
     _save(None)
+    _USE.update(at=0, value=None)
+    try:
+        (orrery_home() / "state" / "nexus-usage.json").unlink()
+    except OSError:
+        pass
+
+
+class _Lock:
+    """1.1.2: one refresh at a time across Orrery's processes (the app and the background service share the
+    sign-in, and Nexus gives a new refresh token each time: two refreshing together signed one of them out)."""
+    def __enter__(self):
+        self.f = open(orrery_home() / ".account.lock", "a+")
+        try:
+            import fcntl
+            fcntl.flock(self.f, fcntl.LOCK_EX)
+        except (ImportError, OSError):
+            pass
+        return self
+
+    def __exit__(self, *a):
+        try:
+            import fcntl
+            fcntl.flock(self.f, fcntl.LOCK_UN)
+        except (ImportError, OSError):
+            pass
+        self.f.close()
+
+
+LAST_ERROR = {"msg": None}
 
 
 def _token() -> Optional[str]:
@@ -109,14 +138,31 @@ def _token() -> Optional[str]:
         return None
     if time.time() < float(acc.get("expires_at") or 0):
         return acc["access_token"]
-    try:
-        s = _http("POST", "/auth/v1/token?grant_type=refresh_token", {"refresh_token": acc["refresh_token"]})
-    except AccountError:
-        return None
-    if not s or not s.get("access_token"):
-        return None
-    s.setdefault("user", {"id": acc.get("user_id"), "email": acc.get("email")})
-    return _store_session(s)["access_token"]
+    orrery_home().mkdir(parents=True, exist_ok=True)
+    with _Lock():
+        acc = read_json(_path(), default=None) or {}          # another process may have refreshed while we waited
+        if not acc.get("refresh_token"):
+            return None
+        if time.time() < float(acc.get("expires_at") or 0):
+            return acc["access_token"]
+        try:
+            s = _http("POST", "/auth/v1/token?grant_type=refresh_token", {"refresh_token": acc["refresh_token"]})
+        except AccountError as e:
+            LAST_ERROR["msg"] = str(e)
+            return None
+        if not s or not s.get("access_token"):
+            LAST_ERROR["msg"] = "Nexus didn't renew the sign-in"
+            return None
+        LAST_ERROR["msg"] = None
+        s.setdefault("user", {"id": acc.get("user_id"), "email": acc.get("email")})
+        return _store_session(s)["access_token"]
+
+
+def _why_no_token() -> str:
+    m = LAST_ERROR["msg"] or ""
+    if "reach" in m:
+        return "Couldn't reach Nexus from your computer just now. Showing the last numbers it got."
+    return "Your Nexus sign-in on your computer ran out. Sign in again on your computer: Settings → Nexus account."
 
 
 def status() -> dict:
@@ -230,9 +276,14 @@ def nexus_usage(refresh: bool = False, days: int = 30) -> dict:
     if not refresh and _USE["value"] is not None and time.time() - _USE["at"] < 300:
         return _USE["value"]
     acc = read_json(_path(), default=None)
-    tok = _token()
-    if not acc or not tok:
+    if not acc:
         return {"signed_in": False}
+    tok = _token()
+    if not tok:                                   # 1.1.2: say why, and show the last numbers instead of "sign in"
+        last = read_json(orrery_home() / "state" / "nexus-usage.json", default=None)
+        if last and last.get("signed_in"):
+            return dict(last, stale=True, note=_why_no_token())
+        return {"signed_in": False, "email": acc.get("email"), "error": _why_no_token()}
     uid = acc.get("user_id")
     since = time.strftime("%Y-%m-%d", time.localtime(time.time() - (days - 1) * 86400))
 
@@ -287,4 +338,9 @@ def nexus_usage(refresh: bool = False, days: int = 30) -> dict:
            "apps": sorted(apps.values(), key=lambda x: -x["days"]), "totals": tot, "devices": len(stats),
            "at": time.time()}
     _USE.update(at=time.time(), value=out)
+    try:
+        from .util import write_json
+        write_json(orrery_home() / "state" / "nexus-usage.json", out)
+    except OSError:
+        pass
     return out

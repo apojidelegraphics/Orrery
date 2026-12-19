@@ -9,6 +9,16 @@ from . import __version__
 from .paths import orrery_home
 
 RELEASES: List[dict] = [
+    {"version": "1.1.2", "date": "2026-12-18", "title": "Working means the same everywhere, and phone sign-out",
+     "items": [
+         "An agent counts as working in the app the same way as on the display board and Discord: busy now, or active in the "
+         "last few minutes. Working agents get a WORKING tag in the list.",
+         "Your Nexus usage on the phone: the app and the background service no longer sign each other out, and if Nexus "
+         "can't be reached it shows the last numbers with a note instead of \"Sign in\".",
+         "Phone app → Settings → This phone: which computer it's connected to, who's signed in to Nexus there, and Sign out of this phone.",
+         "Steadier: one chat message at a time per agent, phone requests give up instead of hanging, and refreshes no longer pile up.",
+         "New screenshots on the Orrery website.",
+     ]},
     {"version": "1.1.1", "date": "2026-12-18", "title": "Steadier, and fixes from the screenshots",
      "items": [
          "Phone setup finds this computer's Tailscale address even when Tailscale's command hangs: Orrery asks Tailscale's own DNS, "

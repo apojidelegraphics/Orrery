@@ -54,6 +54,37 @@ def send(agent: str, text: str) -> dict:
     exe = find_exe("hermes")
     if not exe:
         raise RuntimeError("Couldn't find the hermes command")
+    lk = _busy(a.name)                          # 1.1.2: one message at a time per agent (desktop, phone and terminal)
+    try:
+        return _send(a, text, exe)
+    finally:
+        _free(lk)
+
+
+def _busy(name: str):
+    (orrery_home() / "chats").mkdir(parents=True, exist_ok=True)
+    f = open(orrery_home() / "chats" / f".{name}.lock", "a+")
+    try:
+        import fcntl
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except ImportError:
+        pass
+    except OSError:
+        f.close()
+        raise ValueError(f"{name.capitalize()} is still answering your last message. Wait for it, then send this one.")
+    return f
+
+
+def _free(f) -> None:
+    try:
+        import fcntl
+        fcntl.flock(f, fcntl.LOCK_UN)
+    except (ImportError, OSError):
+        pass
+    f.close()
+
+
+def _send(a, text: str, exe: str) -> dict:
     h = history(a.name)
     msgs: List[dict] = h["messages"]
     msgs.append({"role": "you", "text": text, "at": time.time()})

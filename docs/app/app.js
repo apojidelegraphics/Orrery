@@ -18,6 +18,8 @@ function drawSky() {
 drawSky(); addEventListener('resize', drawSky);
 
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600); }
+// 1.1.2: "working" means the same everywhere (app, display board, widget, Discord dot): busy now or active in the last few minutes
+function isWorking(a) { return a.working != null ? !!a.working : a.status.kind === 'task'; }
 async function call(path, body) {
   const r = await window.orrery.api(path, body);
   if (r.error) { const e = new Error(r.error); e.data = r.data; throw e; }
@@ -83,7 +85,7 @@ function renderSystem() {
   $('n-agents').textContent = A.length || '';
   $('n-routines').textContent = o.routines || '';
   $('n-handoffs').textContent = o.handoffs_open || '';
-  const working = A.filter((a) => a.status.kind === 'task').length, custom = A.filter((a) => a.status.kind === 'custom').length;
+  const working = A.filter(isWorking).length, custom = A.filter((a) => a.status.kind === 'custom').length;
   const h = new Date().getHours(), part = h < 5 ? 'Late night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
   $('sys-sub').textContent = `${h < 5 ? part : new Date().toLocaleDateString([], { weekday: 'long' }) + ' ' + part} · ${A.length} agents in orbit · ${working} working`;
   $('chips').innerHTML = (o.platforms || []).map((p) => `<span class="chip"><span class="d"></span>${S.esc(p[0].toUpperCase() + p.slice(1))}</span>`).join('');
@@ -104,7 +106,7 @@ function renderSystem() {
   renderBanner(o);
   $('roster').innerHTML = A.map((a, i) => {
     const live = a.live && a.live.text && a.live.text !== a.status.text ? ` · <span style="color:var(--mint)">live: ${S.esc(a.live.text)}</span>` : '';
-    return `<button class="orow${a.name === state.sel ? ' sel' : ''}" data-agent="${S.esc(a.name)}"><span class="ball" style="${ballStyle(i)}"></span><span style="min-width:0"><div class="nm">${S.esc(a.title)}<span>${S.esc(a.role || '')}</span></div><div class="st"><span class="pdot ${S.esc(a.presence || '')}" title="${S.esc(a.presence || '')}"></span><b class="k-${a.status.kind}">${S.kindLabel(a.status.kind)}${a.status.kind === 'custom' && a.status.left ? ' · ' + a.status.left : ''}</b> · ${S.esc(a.status.text || 'nothing set')}${live}</div></span><span class="tk">${a.tokens_today ? fmtTok(a.tokens_today) : ''}</span></button>`;
+    return `<button class="orow${a.name === state.sel ? ' sel' : ''}" data-agent="${S.esc(a.name)}"><span class="ball" style="${ballStyle(i)}"></span><span style="min-width:0"><div class="nm">${S.esc(a.title)}<span>${S.esc(a.role || '')}</span>${isWorking(a) ? '<i class="wk-tag">working</i>' : ''}</div><div class="st"><span class="pdot ${S.esc(a.presence || '')}" title="${S.esc(a.presence || '')}"></span><b class="k-${a.status.kind}">${S.kindLabel(a.status.kind)}${a.status.kind === 'custom' && a.status.left ? ' · ' + a.status.left : ''}</b> · ${S.esc(a.status.text || 'nothing set')}${live}</div></span><span class="tk">${a.tokens_today ? fmtTok(a.tokens_today) : ''}</span></button>`;
   }).join('') || '<div class="empty">No agents found in your Hermes home.</div>';
   if (state.view === 'statuses') renderStatuses();
   A.forEach((a, i) => { if (!state.planets[a.name]) state.planets[a.name] = PL.make(a.name, S.colors(i), i); });
@@ -222,7 +224,7 @@ function drawOrbit(t) {
   const P = A.map((a, i) => {
     const ring = rings[i], R = S.ringRadius(ring, NR) * rx;
     const mates = S.ringOrder(A.filter((_, j) => rings[j] === ring).map((b) => b.name), state.orbitCfg[(RL[ring] || {}).id]), k = mates.indexOf(a.name);
-    const speed = S.ringSpeed(ring, NR) * (a.status.kind === 'task' ? 1.8 : 1);
+    const speed = S.ringSpeed(ring, NR) * (isWorking(a) ? 1.8 : 1);
     const ang = (k / mates.length) * Math.PI * 2 + ring * 1.1 + t * speed;
     const x = cx + R * Math.cos(ang), y = cy + R * TILT * Math.sin(ang);
     const depth = (Math.sin(ang) + 1) / 2;                      // 0 = far, 1 = near
@@ -259,7 +261,7 @@ function drawOrbit(t) {
   hits = [];
   const drawOne = (q) => {
     const { a, i, R, ang, x, y, r } = q, p = state.planets[a.name]; if (!p) return;
-    const sel = a.name === state.sel, hov = a.name === state.hover, work = a.status.kind === 'task', custom = a.status.kind === 'custom';
+    const sel = a.name === state.sel, hov = a.name === state.hover, work = isWorking(a), custom = a.status.kind === 'custom';
     const col = S.colors(i)[1];
     // comet-like trail along the orbit
     for (let k = 1; k <= 26; k++) {
@@ -818,5 +820,6 @@ async function boot() {
 }
 window.orrery.onReady(boot);
 boot();
-setInterval(() => { if (state.coreInfo.core) refresh(); }, 5000);
+// 1.1.2: never start a refresh while the last one is still waiting (slow phone connections piled them up)
+setInterval(() => { if (state.coreInfo.core && !state.refreshing) { state.refreshing = true; Promise.resolve(refresh()).finally(() => { state.refreshing = false; }); } }, 5000);
 requestAnimationFrame(frame);

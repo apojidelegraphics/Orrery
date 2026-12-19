@@ -41,8 +41,13 @@
   async function api(path, body) {
     if (demo) return demo(path, body);
     if (!conn) return { error: 'not-connected' };
+    // 1.1.2: a request that never answers (phone asleep, network switch) gives up instead of hanging the app.
+    // Chat and Ask wait for the agent, so they get much longer.
+    const slow = /^\/api\/(chat\/send|ask)/.test(path), ms = body ? (slow ? 11 * 60e3 : 60e3) : 20e3;
+    const ctl = window.AbortController ? new AbortController() : null, tm = ctl ? setTimeout(() => ctl.abort(), ms) : null;
     try {
       const r = await fetch(conn.server + path, {
+        signal: ctl ? ctl.signal : undefined,
         method: body ? 'POST' : 'GET', mode: 'cors', cache: 'no-store',
         headers: { Authorization: `Bearer ${conn.token}`, 'X-Orrery-Key': conn.token, 'Content-Type': 'application/json' },
         body: body ? JSON.stringify(body) : undefined,
@@ -50,7 +55,7 @@
       const data = await r.json().catch(() => ({}));
       if (r.status === 401) { lastWhy = data.why || ''; return { error: 'bad-key' }; }
       return r.ok ? { data } : { error: data.error || `HTTP ${r.status}`, data };
-    } catch (e) { return { error: 'unreachable' }; }
+    } catch (e) { return { error: 'unreachable' }; } finally { if (tm) clearTimeout(tm); }
   }
 
   function screen(msg) {
@@ -139,6 +144,7 @@
       screen(msg);
     },
     forget: () => { save(null); location.reload(); },
+    connection: () => (conn ? { server: conn.server } : demo ? { server: 'demo' } : null),   // 1.1.2: for Settings → This phone (never the key)
     ok: () => { hideBanner(); tries = 0; },
   };
 
@@ -179,7 +185,7 @@
     ].map(([name, title, platforms, kind, text, left], i) => ({
       name, title, platforms, rotate_minutes: 20, live: { text, source: 'orrery' },
       role: ['orchestrator', 'assistant', 'coding', 'memory', 'news', 'security', 'public · guarded'][i],
-      presence: kind === 'task' ? 'online' : 'idle', tokens_today: [42000, 61000, 87000, 9000, 118000, 14000, 3000][i],
+      presence: kind === 'task' ? 'online' : 'idle', working: kind === 'task', tokens_today: [42000, 61000, 87000, 9000, 118000, 14000, 3000][i],
       defaults: [text, 'On standby', 'Thinking it over'],
       status: { kind, text, until: left ? iso(left) : null, left: left ? '50m' : null, next_default: 'On standby', set_at: left ? iso(-70 * 60e3) : null },
       next_routine: name === 'mira' ? { name: 'Morning brief', at: iso(9 * 3600e3) } : null,

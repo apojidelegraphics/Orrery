@@ -44,7 +44,7 @@ footer{padding:70px 0 50px;color:var(--mute);font-size:13px;text-align:center;li
 <div class="links"><a href="#features">Features</a><a href="#phone">Phone</a><a href="#terminal">Terminal</a><a href="#setup">Set up</a><a href="https://github.com/apojidelegraphics/Orrery">GitHub</a></div></nav>
 
 <div class="hero">
-  <a class="pill" id="ver" href="https://github.com/apojidelegraphics/Orrery/releases/latest"><span class="dot"></span><span id="vertext">v1.1.1 · an Apoji Instruments project</span></a>
+  <a class="pill" id="ver" href="https://github.com/apojidelegraphics/Orrery/releases/latest"><span class="dot"></span><span id="vertext">v1.1.2 · an Apoji Instruments project</span></a>
   <h1>Every agent,<br>in <em>orbit</em>.</h1>
   <p class="lead">Orrery is the dashboard for your <a href="https://github.com/NousResearch/hermes-agent">Hermes</a> agents. See what each one is doing, set their statuses, run their routines, watch your plan limits and keep the whole team healthy, on your desktop, in your terminal and on your phone.</p>
   <div class="cta"><a class="btn b1" id="dl-main" href="https://github.com/apojidelegraphics/Orrery/releases/latest">Download for your computer</a><a class="btn b2" href="app/#demo">Try the live demo</a></div>
@@ -71,6 +71,10 @@ footer{padding:70px 0 50px;color:var(--mute);font-size:13px;text-align:center;li
 <div class="two" style="margin-top:22px">
   <div class="shot"><img src="assets/app-activity.png" alt="The Activity page listing recent conversations"></div>
   <div class="shot"><img src="assets/app-usage.png" alt="The Usage page with plan limits and token charts"></div>
+</div>
+<div class="two" style="margin-top:22px">
+  <div class="shot"><img src="assets/app-chat.png" alt="Chat: Ask Orrery and every agent in one list, with an agent's answer"></div>
+  <div class="shot"><img src="assets/app-memory.png" alt="Memory: the facts your agents share, with Wrong and Outdated buttons"></div>
 </div>
 </section>
 
@@ -104,9 +108,12 @@ footer{padding:70px 0 50px;color:var(--mute);font-size:13px;text-align:center;li
 </div></section>
 
 <section id="terminal"><h2>And in your <em>terminal</em></h2><p class="sub">The terminal app has every page the desktop app has, and it works over SSH.</p>
-<div class="shot" style="margin-top:0"><img src="assets/tui-orbit.png" alt="Orrery's terminal app showing the orbit"></div>
+<div class="two" style="margin-top:0">
+  <div class="shot"><img src="assets/tui-orbit.png" alt="Orrery's terminal app showing the orbit"></div>
+  <div class="shot"><img src="assets/tui-chat.png" alt="Chat in Orrery's terminal app: Ask Orrery and each agent"></div>
+</div>
 <div class="term" style="margin-top:18px"><span class="c"># a few of the commands</span>
-<span class="g">orrery</span>                                  <span class="c"># the terminal app: orbit, statuses, activity, usage, logs…</span>
+<span class="g">orrery</span>                                  <span class="c"># the terminal app: orbit, chat, memory, inbox, snapshots, usage, logs…</span>
 <span class="g">orrery status</span> juniper "Deep work" --for 2h
 <span class="g">orrery activity</span>                         <span class="c"># recent conversations</span>
 <span class="g">orrery limits</span>                           <span class="c"># plan limits</span>
